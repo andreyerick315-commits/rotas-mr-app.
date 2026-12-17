@@ -10,6 +10,7 @@ import * as L from './logica.js';
 import * as Sinal from './sinal.js';
 
 const SomAviso = registerPlugin('SomAviso'); // android/.../SomAvisoPlugin.java
+const BG = registerPlugin('BackgroundGeolocation'); // @capacitor-community/background-geolocation (localização com a tela desligada)
 
 const URL_DADOS = 'https://raw.githubusercontent.com/andreyerick315-commits/rotas-mr-app./main/data/rotas.json';
 const LINK_APP = 'https://github.com/andreyerick315-commits/rotas-mr-app./releases/latest/download/RotasMr.apk';
@@ -31,6 +32,7 @@ const S = {
   mapa: null, mapaPronto: false, mapaOnline: false, mapaFalhou: false, marcadores: [], exato: 'granted', versaoApp: '',
   dadosBase: null, minha: null, escolhendo: false, folgasEdit: null,
   erros: null, errosPendentes: [], reporte: null,
+  fixo: null, comp: null, aoVivo: [], avisouChegando: {}, marcadorVivo: null, tour: null,
   paradaOnibus: {}, paradasProprias: [], escolhendoChave: null, acesso: false, admin: false, regs: {}, codigos: null, codigoNovo: null, ultimaChegada: {},
   nome: '', vou: [], sinais: [], sinalOn: false, sinalErro: false, contagem: {}, ultimoSinal: 0, vistos: new Set(), pararOuvir: null,
 };
@@ -224,7 +226,7 @@ function dicaPonto(it, longo = false) {
   if (!q || !p || it.escolhida || p.min == null || q.p.min == null) return '';
   const ida = it.o.sentido === 'Ida';
   const ganho = Math.round(ida ? p.min - q.p.min : q.p.min - p.min);
-  if (ganho <= 0) return '';
+  if (ganho < 3) return ''; // diferença pequena não vale a explicação
   const m = (x) => (x < 1 ? `${Math.round(x * 100) * 10} m` : `${String(Math.round(x * 10) / 10).replace('.', ',')} km`);
   if (!longo) return `<div class="porque">💡 ${ida ? `Passa aqui ${ganho} min depois do ${esc(q.p.nome)}` : `Desce ${ganho} min antes que no ${esc(q.p.nome)}`}</div>`;
   return `<div class="porque">💡 <b>Por que este ponto?</b> ${esc(q.p.nome)} fica mais perto (${m(q.dist)}), mas ${ida
@@ -243,7 +245,7 @@ function cartao(it, i) {
     <div class="t"><b>${o.saida}</b><span class="tag">${chip}</span></div>
     <div class="l1">${lin1}</div>
     <div class="l2">${p ? esc(L.distTexto(it.dist)) + ' · ' : ''}${L.diasTexto(o)} · ${esc(o.regiao)}</div>
-    <div class="rel">${esc(L.relacaoTexto(it, o.sentido))}</div>${dicaPonto(it)}${avisos}
+    <div class="rel">${esc(L.relacaoTexto(it, o.sentido))}</div>${dicaPonto(it)}${linhaVivo(o, it.parada)}${avisos}
     <div class="acoes">
       <button data-acao="fav" data-i="${i}" class="${fav ? 'on' : ''}">${icone('estrela')}${fav ? 'Salvo' : 'Salvar'}</button>
       <button data-acao="avisar" data-i="${i}">${icone('sino')}Avisar</button>
@@ -256,7 +258,7 @@ function renderResultado() {
   const el = $('resultado');
   if (!S.dados) return;
   const lugar = lugarAtual();
-  const banner = bannerDia();
+  const banner = blocoFixo() + bannerDia();
   if (!lugar) {
     S.resultado = null;
     el.innerHTML = banner + `<div class="vazio">${S.sentido === 'Volta' && !S.casa ? 'Salve a Minha casa ou use "Onde estou agora" para ver os ônibus de volta.' : 'Assim que o GPS achar você, os ônibus aparecem aqui.'}</div>`;
@@ -415,6 +417,7 @@ function renderMapa() {
         ${vIda && parada ? `<button class="btn claro" data-acao="ape">${icone('ape')}Ir a pé até o ponto</button>` : ''}
         <button class="btn ouro" data-acao="rota-google">${icone('rota')}Rota no Google Maps</button>
       </div>
+      ${linhaVivo(sel.o, sel.parada)}
       ${blocoPonto(sel, lugar)}
       ${blocoSinal(sel)}
       ${blocoReal(sel)}
@@ -659,7 +662,8 @@ function blocoSinal(sel) {
   const rodando = onibusRodandoAgora(sel.o);
   return `<h3>Sinal de chegada</h3>
     <label class="troca vou"><input type="checkbox" data-acao="vou" ${vou ? 'checked' : ''}><span><b>Vou pegar este ônibus</b><br><small>Recebo os sinais de chegada dele${typeof cont === 'number' ? ` · ${cont} ${cont === 1 ? 'colega marcou' : 'colegas marcaram'}` : ''}</small></span></label>
-    ${rodando ? `<button class="btn chegou" data-acao="chegou">🚌 Chegou! (estou no ponto)</button>
+    ${rodando ? `${estouNele(chave) ? '' : '<button class="btn chegou azul2" data-acao="embarquei">🚌 Estou no ônibus</button>'}
+      <button class="btn chegou" data-acao="chegou">⏱ Chegou! (estou no ponto)</button>
       <p class="mini">Toque quando o ônibus parar no seu ponto${sel.parada ? ` (${esc(sel.parada.nome)})` : ''}. Grava a hora e avisa quem marcou "Vou pegar". Só vale perto do ponto.</p>
       <button class="btn sinal" data-acao="sinalizar">📣 Sinalizar onde ele está</button>
       <p class="mini">De dentro do ônibus, em qualquer ponto do caminho. Usa sua localização só neste toque${S.nome ? '' : '; você aparece como "um colega" (seu nome fica em Ajustes)'}.</p>`
@@ -745,6 +749,7 @@ async function chegou() {
     delete S.regs[chave];
     toast(`Registrado: chegou em ${nomeP} às ${hhmmDe(agora)}. Obrigado!`);
     reouvir(); renderMapa();
+    await embarquei();
   } catch { toast('Não consegui registrar. Confira a internet e tente de novo.'); }
 }
 // Horário real (mediana dos "Chegou" dos últimos 30 dias) por ponto deste ônibus.
@@ -962,6 +967,304 @@ function renderFavoritos() {
     ${lista || '<div class="vazio">Toque em <b>Salvar</b> num ônibus do Início para ele aparecer aqui.</div>'}`;
 }
 
+// ---------------------------------------------------------------- Ônibus fixo no topo + "Estou no ônibus" + ao vivo
+// Minutos do dia relativos à saída do ônibus (viagem que passa da meia-noite continua crescendo).
+function relSaida(o, m) { const s0 = L.paraMin(o.saida); return m < s0 - 180 ? m + 1440 : m; }
+function agoraRel(o) { const a = new Date(); return relSaida(o, a.getHours() * 60 + a.getMinutes()); }
+function fimDaViagem(o) {
+  const ps = L.paradasComHora(o, S.dados);
+  const ult = ps.filter((p) => p.min != null).map((p) => relSaida(o, p.min));
+  return Math.max(o.chegada ? relSaida(o, L.paraMin(o.chegada)) : 0, ...ult);
+}
+function minNoPonto(o, nomeParada) {
+  const p = nomeParada ? L.paradasComHora(o, S.dados).find((q) => q.nome === nomeParada) : null;
+  return relSaida(o, p && p.min != null ? Math.round(p.min) : L.paraMin(o.saida));
+}
+const estouNele = (chave) => !!(S.fixo && S.fixo.chave === chave && S.fixo.embarcado && S.fixo.dia === hojeChave());
+// O ônibus que a pessoa abriu hoje fica guardado para não sumir da lista depois que passa.
+async function fixar(embarcado = false) {
+  if (!S.sel || L.chaveDia(S.sel.data) !== hojeChave()) return;
+  const mesmo = S.fixo && S.fixo.chave === S.sel.chave && S.fixo.dia === hojeChave();
+  S.fixo = { chave: S.sel.chave, parada: S.sel.parada, dia: hojeChave(), embarcado: embarcado || (mesmo && S.fixo.embarcado) };
+  await pref.set('fixo', S.fixo);
+}
+async function soltarFixo() {
+  if (S.comp) await pararCompartilhar(null);
+  S.fixo = null; await pref.set('fixo', null);
+}
+function blocoFixo() {
+  const f = S.fixo;
+  if (!f || f.dia !== hojeChave()) return '';
+  const o = acharOnibus(f.chave); if (!o) return '';
+  const agora = agoraRel(o), fim = fimDaViagem(o), noPonto = minNoPonto(o, f.parada);
+  if (agora > fim + 60) { soltarFixo(); return ''; }
+  const ida = o.sentido === 'Ida';
+  if (f.embarcado) {
+    const pertoDe = S.gps ? perto(S.gps) : '';
+    const comp = S.comp && S.comp.chave === f.chave;
+    return `<div class="fixo azul">
+      <small>🔵 VOCÊ ESTÁ NESTE ÔNIBUS</small>
+      <div class="h"><span class="bola"></span>${ida ? 'Ida' : 'Volta'} das ${o.saida}</div>
+      <div class="sub">${pertoDe ? `Perto de <b>${esc(pertoDe)}</b> · ` : ''}${ida ? `chega na MBRF ~${o.chegada}` : `fim da rota ~${L.hhmm(fim % 1440)}`}</div>
+      ${Sinal.ATIVO ? (comp
+        ? `<div class="ao claro">📡 Compartilhando sua localização com os colegas. <button class="link claro" data-acao="comp-parar">Parar</button></div>`
+        : `<div class="ao claro">📡 Sua localização não está sendo compartilhada. <button class="link claro" data-acao="comp-pedir">Compartilhar</button></div>`) : ''}
+      <div class="bt"><button data-acao="fixo-mapa">Ver no mapa</button><button data-acao="fixo-sair">Não estou mais nele</button></div>
+    </div>`;
+  }
+  if (agora < noPonto) return '';
+  const ha = agora - noPonto;
+  return `<div class="fixo cinza">
+    <small>${ida ? 'JÁ PASSOU NO SEU PONTO' : 'JÁ SAIU'}</small>
+    <div class="h">${L.hhmm(noPonto % 1440)}${f.parada ? ` · ${esc(f.parada)}` : ''}</div>
+    <div class="sub">${ida ? 'Ida' : 'Volta'} das ${o.saida} · ${ida ? 'passou no seu ponto' : 'passou'} ${ha < 1 ? 'agora' : `há ${L.duracao(ha)}`}</div>
+    <div class="bt"><button class="p" data-acao="embarquei" data-o="fixo">🚌 Estou no ônibus</button><button data-acao="fixo-perdi">${ida ? 'Perdi' : 'Não peguei'}</button></div>
+  </div>`;
+}
+// origem 'fixo': o cartão do topo; 'sel': o ônibus aberto no mapa.
+async function embarquei(origem = 'sel') {
+  if (origem === 'fixo' && S.fixo) {
+    S.fixo = { ...S.fixo, embarcado: true }; await pref.set('fixo', S.fixo);
+    S.sel = { chave: S.fixo.chave, parada: S.fixo.parada, data: L.soDia(new Date()) };
+  } else {
+    if (!S.sel) return;
+    if (L.chaveDia(S.sel.data) !== hojeChave()) { toast('Esse ônibus é de outro dia.'); return; }
+    await fixar(true);
+  }
+  renderResultado(); if (S.aba === 'mapa') renderMapa();
+  if (Sinal.ATIVO && !(S.comp && S.comp.chave === S.fixo.chave)) pedirCompartilhar();
+  else toast('Marcado: você está neste ônibus.');
+}
+function pedirCompartilhar() {
+  const o = S.fixo && acharOnibus(S.fixo.chave); if (!o) return;
+  const ida = o.sentido === 'Ida';
+  $('ajustes').innerHTML = `<div class="painel pergunta" role="dialog" aria-label="Compartilhar localização">
+    <div class="emoji">📡</div>
+    <h2>Ajudar quem está esperando?</h2>
+    <p>Você está no <b>ônibus das ${o.saida}</b>. Posso compartilhar sua localização <b>até o fim da rota</b> para os colegas verem onde o ônibus está.</p>
+    <ul>
+      <li>Para sozinho quando o ônibus chega ${ida ? 'na <b>MBRF</b>' : 'no <b>fim da rota</b>'} (ou em 2 horas), ou quando você tocar em Parar.</li>
+      <li>Continua com a tela desligada: aparece um aviso fixo no celular enquanto compartilha.</li>
+      <li>Os colegas veem só o 🚌 no mapa, sem o seu nome.</li>
+    </ul>
+    <button class="btn azul" data-acao="comp-sim">Compartilhar até o fim da rota</button>
+    <button class="btn claro" data-acao="comp-nao">Agora não</button>
+  </div>`;
+  $('ajustes').hidden = false;
+}
+// Quem compartilha: posição pela localização em segundo plano (Android) e envio pelo HTTP nativo.
+async function iniciarCompartilhar(silencioso = false) {
+  const chave = S.fixo && S.fixo.chave;
+  const o = chave && acharOnibus(chave); if (!o) return;
+  if (S.comp) await pararCompartilhar(null);
+  const ida = o.sentido === 'Ida';
+  S.comp = { chave, desde: (silencioso && S.compSalvo && S.compSalvo.desde) || Date.now(), ult: 0, ultPos: null, fora: 0, wid: null };
+  await pref.set('comp', { chave, desde: S.comp.desde });
+  try {
+    if (NATIVO) {
+      await permissaoAvisos(); // Android 13+: o aviso fixo precisa de permissão de notificação
+      S.comp.wid = await BG.addWatcher({
+        backgroundTitle: `Rotas Mr · ônibus das ${o.saida}`,
+        backgroundMessage: `Mostrando aos colegas onde o ônibus está ${ida ? 'até a MBRF' : 'até o fim da rota'}. Abra o app para parar.`,
+        requestPermissions: true, stale: false, distanceFilter: 25,
+      }, (loc, err) => aoPosicao(loc, err));
+    } else if (navigator.geolocation) {
+      S.comp.wid = navigator.geolocation.watchPosition((p) => aoPosicao({ latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy }),
+        (e) => aoPosicao(null, e), { enableHighAccuracy: true, maximumAge: 10000 });
+    }
+    if (!silencioso) toast('Compartilhando. Obrigado por ajudar os colegas!');
+  } catch (e) {
+    S.comp = null; await pref.set('comp', null);
+    toast('Não consegui usar a localização. Confira a permissão do app.');
+  }
+  renderResultado(); if (S.aba === 'mapa') renderMapa();
+}
+async function aoPosicao(loc, err) {
+  const c = S.comp; if (!c) return;
+  if (err) {
+    if (err.code === 'NOT_AUTHORIZED' || err.code === 1) { toast('Sem permissão de localização: parei de compartilhar.'); await pararCompartilhar(null); }
+    return;
+  }
+  if (!loc) return;
+  const g = { lat: loc.latitude, lng: loc.longitude, prec: loc.accuracy || 0, quando: Date.now() };
+  S.gps = g;
+  const o = acharOnibus(c.chave); if (!o) { await pararCompartilhar(null); return; }
+  const ida = o.sentido === 'Ida';
+  const r = L.lugarNaRota(o, S.dados, g);
+  if (Date.now() - c.desde > 2 * 3600000) { await pararCompartilhar('Parei de compartilhar: passaram 2 horas.'); return; }
+  if (agoraRel(o) > fimDaViagem(o) + 45) { await pararCompartilhar('Parei de compartilhar: a viagem já terminou.'); return; }
+  if (ida && L.km(g, S.dados.brf) <= 0.3) { await pararCompartilhar('Chegou na MBRF: parei de compartilhar. Obrigado!', true); return; }
+  if (!ida && r && r.i === r.paradas.length - 2 && r.t > 0.9 && r.km < 0.3) { await pararCompartilhar('Fim da rota: parei de compartilhar. Obrigado!', true); return; }
+  if (r && r.km > 1.0) { c.fora++; if (c.fora >= 4) { await pararCompartilhar('Você saiu da rota do ônibus: parei de compartilhar.'); return; } } else c.fora = 0;
+  if (g.prec > 150) return;
+  const moveu = c.ultPos ? L.km(c.ultPos, g) : 99;
+  if (Date.now() - c.ult < 40000 && moveu < 0.25) return;
+  c.ult = Date.now(); c.ultPos = g;
+  let mp = null;
+  for (const p of (r ? r.paradas : [])) { const d = L.km(g, p); if (!mp || d < mp.d) mp = { p, d }; }
+  const nomeP = mp ? (mp.p.brf ? 'MBRF' : mp.p.nome) : '';
+  const ponto = !mp ? 'na rota' : mp.d <= 0.15 ? `no ${nomeP}` : `perto de ${nomeP}`;
+  try { await Sinal.enviarAoVivo({ chave: c.chave, dia: hojeChave(), ponto, lat: g.lat, lng: g.lng, prec: g.prec }); }
+  catch (e) { anotar(`aoVivo: ${(e && e.code) || e}`); }
+  if (S.aba === 'inicio') renderResultado();
+}
+async function pararCompartilhar(msg, fimDaRota = false) {
+  const c = S.comp; S.comp = null;
+  await pref.set('comp', null);
+  if (c && c.wid != null) {
+    try { if (NATIVO) await BG.removeWatcher({ id: c.wid }); else navigator.geolocation.clearWatch(c.wid); } catch { /* já parado */ }
+  }
+  Sinal.pararAoVivo().catch(() => {});
+  if (fimDaRota) { S.fixo = null; await pref.set('fixo', null); }
+  if (msg) toast(msg);
+  renderResultado(); if (S.aba === 'mapa' && !S.escolhendo) renderMapa();
+}
+// Quem espera: posição ao vivo mais recente (até 6 min) de cada ônibus.
+function vivoDe(chave) {
+  const lim = Date.now() - 6 * 60000;
+  return S.aoVivo.filter((v) => v.chave === chave && v.uid !== S.meuUid && v.quando.getTime() >= lim)
+    .sort((a, b) => b.quando - a.quando)[0] || null;
+}
+function linhaVivo(o, parada) {
+  if (!Sinal.ATIVO) return '';
+  const v = vivoDe(chaveOnibus(o)); if (!v) return '';
+  const ha = Math.max(0, Math.round((Date.now() - v.quando.getTime()) / 60000));
+  let falta = '';
+  if (parada && parada.min != null) {
+    const r = L.lugarNaRota(o, S.dados, v);
+    if (r && r.min != null) {
+      const f = Math.round(relSaida(o, parada.min) - relSaida(o, r.min));
+      falta = f > 0 ? ` Seu ponto: ~${f} min.` : ' Já passou do seu ponto.';
+    }
+  }
+  return `<div class="ao">📡 <span><b>Ao vivo:</b> o ônibus está ${esc(v.ponto)} (${ha < 1 ? 'agora' : `há ${ha} min`}).${falta}</span></div>`;
+}
+async function avisarChegando() {
+  for (const chave of S.vou) {
+    const v = vivoDe(chave); if (!v) continue;
+    const marca = `${hojeChave()}|${chave}`;
+    if (S.avisouChegando[marca]) continue;
+    const o = acharOnibus(chave); const fav = S.favs.find((f) => f.chave === chave);
+    const p = o && fav && fav.parada ? L.paradasComHora(o, S.dados).find((q) => q.nome === fav.parada) : null;
+    if (!p || p.min == null) continue;
+    const r = L.lugarNaRota(o, S.dados, v); if (!r || r.min == null) continue;
+    const f = Math.round(relSaida(o, p.min) - relSaida(o, r.min));
+    if (f > 0 && f <= 6) {
+      S.avisouChegando[marca] = true;
+      await agendar([{ nid: ID_SINAL0 + 8999, chave, parada: fav.parada, quando: new Date(Date.now() + 1000).toISOString(),
+        title: `🚌 Ônibus das ${o.saida} chegando`, body: `Está ${v.ponto}. Seu ponto (${fav.parada}): ~${f} min.` }]);
+    }
+  }
+}
+let vivoOuvindo = '';
+let pararVivo = null;
+async function reouvirVivo() {
+  if (!Sinal.ATIVO || !S.acesso) return;
+  const chaves = [...new Set([...S.vou, S.sel && S.sel.chave, S.fixo && S.fixo.chave].filter(Boolean))].slice(0, 30);
+  const id = hojeChave() + '|' + chaves.join(',');
+  if (id === vivoOuvindo) return;
+  vivoOuvindo = id;
+  if (pararVivo) { pararVivo(); pararVivo = null; }
+  try {
+    pararVivo = await Sinal.ouvirAoVivo(chaves, hojeChave(), (lista) => {
+      if (lista === null) { vivoOuvindo = ''; return; }
+      S.aoVivo = lista;
+      avisarChegando();
+      if (S.aba === 'mapa' && !S.escolhendo) { renderMapa(); desenharVivo(); }
+      if (S.aba === 'inicio') renderResultado();
+    });
+  } catch { vivoOuvindo = ''; }
+}
+function desenharVivo() {
+  const m = S.mapa; if (!m || !S.mapaPronto) return;
+  const sel = S.escolhendo ? null : itemSelecionado();
+  const v = sel ? vivoDe(chaveOnibus(sel.o)) : null;
+  if (!v) { if (S.marcadorVivo) { S.marcadorVivo.remove(); S.marcadorVivo = null; } return; }
+  const ha = Math.max(0, Math.round((Date.now() - v.quando.getTime()) / 60000));
+  if (!S.marcadorVivo) {
+    const d = document.createElement('div'); d.className = 'mk-vivo';
+    S.marcadorVivo = new maplibregl.Marker({ element: d }).setLngLat([v.lng, v.lat]).addTo(m);
+  }
+  S.marcadorVivo.setLngLat([v.lng, v.lat]);
+  S.marcadorVivo.getElement().innerHTML = `<i>🚌</i><span>ao vivo · ${ha < 1 ? 'agora' : `há ${ha} min`}</span>`;
+}
+
+// ---------------------------------------------------------------- Tutorial (primeira vez)
+const PASSOS = [
+  { aviso: true },
+  { aba: 'inicio', sel: '.segmento', t: 'Ida ou volta?', x: 'Toque em <b>Ir para a MBRF</b> ou <b>Voltar da MBRF</b>. Salvando seu turno, o app já abre no sentido certo.' },
+  { aba: 'inicio', sel: '#campo-lugar', t: 'De onde você sai', x: 'O app usa onde você está agora. Você também pode marcar <b>Minha parada</b> e <b>Minha casa</b> (em Favoritos).' },
+  { aba: 'inicio', sel: '.bus', t: 'Este é o seu ônibus', x: 'Mostra o ponto, a hora em que ele passa e quanto você anda. <b>Toque no ônibus</b> para ver a rota no mapa.' },
+  { aba: 'mapa', sel: '.ped', t: 'Marque onde você pega', x: 'Toque no ponto em que você pega <b>este</b> ônibus. Não está na lista? Toque em <b>Marcar no mapa</b> e arraste até o lugar.' },
+  { aba: 'mapa', sel: '.troca.vou', t: 'Vou pegar · Estou no ônibus · Chegou!', x: 'Marque <b>Vou pegar</b> para ver onde o ônibus está. No horário, toque em <b>Estou no ônibus</b> para ajudar os colegas e em <b>Chegou!</b> quando ele parar no seu ponto.' },
+  { aba: 'mapa', sel: '[data-acao=er-onibus]', t: 'Rota ou ponto errado?', x: 'Toque aqui e conte o que está errado: ponto fora do lugar, horário diferente, para onde o ônibus vai de verdade. Também fica em <b>Ajustes → Reportar um erro</b>.' },
+  { aba: 'inicio', sel: '[data-acao=avisar]', t: 'Aviso antes de o ônibus passar', x: 'Toque em <b>Avisar</b> para o celular tocar antes da hora. O som você escolhe em <b>Ajustes</b>.' },
+  { aba: 'favoritos', sel: '#favoritos', t: 'Favoritos e turno', x: 'Salve seu <b>turno</b> e suas <b>2 folgas</b>: o app abre no ônibus certo e não avisa nas folgas. Pronto, é isso!' },
+];
+function abrirTutorial() { fecharAjustes(); S.tour = { i: 0, aceite: false }; mostrarPasso(); }
+async function fimTutorial() {
+  $('tour').hidden = true; $('tour').innerHTML = ''; S.tour = null;
+  await pref.set('tutorialVisto', true);
+  irPara('inicio');
+}
+function textoResponsabilidade() {
+  return 'As rotas, os pontos e os horários deste aplicativo são os <b>informados pela MR Transportes</b>. A hora em cada ponto é uma <b>estimativa</b>.<br><br>O aplicativo e quem o criou <b>não se responsabilizam</b> por erros nas rotas, atrasos, mudanças de horário ou ônibus perdido. Na dúvida, confirme com a MR.';
+}
+function mostrarPasso() {
+  const t = S.tour; if (!t) return;
+  const el = $('tour'); el.hidden = false;
+  const p = PASSOS[t.i];
+  if (p.aviso) {
+    el.innerHTML = `<div class="tour-fundo centro"><div class="tour-aviso" role="dialog" aria-label="Aviso importante">
+      <img src="img/logo.png" alt="" class="logo">
+      <h2>Bem-vindo ao Rotas Mr</h2><p>Em 1 minuto eu te mostro como usar.</p>
+      <div class="aviso-texto"><b>⚠️ Aviso importante</b><br>${textoResponsabilidade()}</div>
+      <label class="troca"><input type="checkbox" id="tour-ok" ${t.aceite ? 'checked' : ''}><span>Li e entendi o aviso</span></label>
+      <button class="btn vermelho" data-acao="tour-prox" ${t.aceite ? '' : 'disabled'}>Ver como usar</button>
+      <button class="link" data-acao="tour-fim" ${t.aceite ? '' : 'disabled'}>Pular o tutorial</button>
+    </div></div>`;
+    return;
+  }
+  // prepara a tela do passo
+  if (p.aba === 'mapa' && !itemSelecionado()) { /* sem ônibus: mostra o passo sem destaque */ }
+  if (S.aba !== p.aba) irPara(p.aba);
+  setTimeout(() => {
+    if (!S.tour) return;
+    let alvo = document.querySelector(`#aba-${p.aba} ${p.sel}`) || document.querySelector(p.sel);
+    if (alvo && alvo.offsetParent === null) alvo = null;
+    if (alvo) alvo.scrollIntoView({ block: 'center' });
+    setTimeout(() => desenharPasso(alvo, p, t), 250);
+  }, p.aba === 'mapa' ? 600 : 200);
+}
+function desenharPasso(alvo, p, t) {
+  if (!S.tour) return;
+  const el = $('tour');
+  const total = PASSOS.length - 1, n = t.i;
+  const r = alvo ? alvo.getBoundingClientRect() : null;
+  const pad = 6;
+  const furo = r ? `<div class="tour-furo" style="left:${r.left - pad}px;top:${r.top - pad}px;width:${r.width + 2 * pad}px;height:${r.height + 2 * pad}px"></div>
+    <div class="tour-dedo" style="left:${r.left + r.width * 0.6}px;top:${r.top + r.height * 0.45}px">👆</div>` : '<div class="tour-escuro"></div>';
+  const emCima = r && (r.top + r.height / 2) > innerHeight / 2;
+  const pos = !r ? 'top:24%' : emCima ? `bottom:${Math.max(12, innerHeight - r.top + 20)}px` : `top:${Math.min(innerHeight - 260, r.bottom + 20)}px`;
+  el.innerHTML = `<div class="tour-fundo">${furo}
+    <div class="tour-caixa" style="${pos}" role="dialog" aria-label="${esc(p.t)}">
+      <div class="passo">PASSO ${n} DE ${total}</div>
+      <h3>${p.t}</h3><p>${p.x}</p>
+      <div class="rodape"><button class="link" data-acao="tour-fim">Pular</button>
+        <span class="pontos">${Array.from({ length: total }, (_, k) => `<i class="${k < n ? 'on' : ''}"></i>`).join('')}</span>
+        <button class="btn vermelho" data-acao="tour-prox">${n === total ? 'Começar' : 'Próximo'}</button></div>
+    </div></div>`;
+}
+function proximoPasso() {
+  const t = S.tour; if (!t) return;
+  if (PASSOS[t.i].aviso) pref.set('avisoAceito', true);
+  if (t.i >= PASSOS.length - 1) { fimTutorial(); return; }
+  t.i++;
+  // passos do mapa precisam de um ônibus aberto
+  if (PASSOS[t.i].aba === 'mapa' && !S.sel && S.resultado && S.resultado.itens.length) selecionar(S.resultado.itens[0]);
+  mostrarPasso();
+}
+
 // ---------------------------------------------------------------- Código de acesso (portão) e administração
 function mostrarPortao(msg = '') {
   const el = $('portao');
@@ -987,7 +1290,8 @@ async function liberar(admin) {
   await pref.set('acesso', true);
   esconderPortao();
   toast(admin ? 'Modo administrador: os códigos ficam em Ajustes.' : 'Pronto! Bem-vindo ao Rotas Mr.');
-  reouvir();
+  reouvir(); reouvirVivo();
+  if (!(await pref.get('tutorialVisto', false))) abrirTutorial();
 }
 async function entrarComCodigo() {
   const cod = L.normalizarCodigo($('cod-entrada').value);
@@ -1178,6 +1482,8 @@ function abrirAjustes() {
     <button class="btn claro" data-acao="zap-app">${icone('zap')}Mandar o Rotas Mr no WhatsApp</button>
     <h3>Sobre</h3>
     <p class="mini">O Rotas Mr ${esc(S.versaoApp)} é um aplicativo feito para consultar as rotas dos ônibus da MR Transportes até a MBRF. Horários da planilha da MR; a hora em cada ponto é estimada. ${esc(S.dados.feriados_fonte || '')}</p>
+    <div class="aviso-texto"><b>⚠️ Aviso</b><br>${textoResponsabilidade()}</div>
+    <button class="btn claro" data-acao="tutorial">Ver o tutorial de novo</button>
     <div class="autor">Criado por <b>Andrey Erick</b></div>
     <p class="mini">Mapa: OpenFreeMap · © OpenMapTiles · dados © colaboradores do OpenStreetMap.</p>
   </div>`;
@@ -1237,7 +1543,7 @@ function irPara(aba) {
   S.aba = aba;
   document.querySelectorAll('.aba').forEach((s) => s.classList.toggle('ativa', s.id === 'aba-' + aba));
   document.querySelectorAll('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.aba === aba));
-  if (aba === 'mapa') { renderMapa(); reouvir(); garantirMapa().then(() => { if (S.mapa) { S.mapa.resize(); desenharRota(); } }); }
+  if (aba === 'mapa') { renderMapa(); reouvir(); reouvirVivo(); garantirMapa().then(() => { if (S.mapa) { S.mapa.resize(); desenharRota(); desenharVivo(); } }); }
   if (aba === 'lembretes') renderLembretes();
   if (aba === 'favoritos') renderFavoritos();
   window.scrollTo(0, 0);
@@ -1305,8 +1611,8 @@ async function aoClicar(ev) {
     case 'fechar': fecharAjustes(); break;
     case 'usar-turno': aplicarTurno(); renderTudo(); toast('Ônibus do seu turno.'); break;
     case 'fav': if (it) alternarFav(chaveOnibus(it.o), it.parada ? it.parada.nome : null); break;
-    case 'avisar': if (it) { selecionar(it); const s = itemSelecionado(); await avisarUmaVez(s); } break;
-    case 'ver-mapa': if (it) { selecionar(it); irPara('mapa'); } break;
+    case 'avisar': if (it) { selecionar(it); fixar(); const s = itemSelecionado(); await avisarUmaVez(s); } break;
+    case 'ver-mapa': if (it) { selecionar(it); fixar(); irPara('mapa'); } break;
     case 'zap': if (it) zap(mensagem(it.o, it.parada ? it.parada.nome : null)); break;
     case 'trocar': if (it) { selecionar(it); renderMapa(); reouvir(); } break;
     case 'escolher-parada': abrirEscolha(null); break;
@@ -1331,6 +1637,17 @@ async function aoClicar(ev) {
     case 'cod-tirar': await tirarAcessoDe(b.dataset.u, b.dataset.c); break;
     case 'cod-atualizar': S.codigos = null; abrirAjustes(); break;
     case 'er-abrir': abrirReporte(null); break;
+    case 'embarquei': await embarquei(b.dataset.o === 'fixo' ? 'fixo' : 'sel'); break;
+    case 'comp-sim': fecharAjustes(); await iniciarCompartilhar(false); break;
+    case 'comp-nao': fecharAjustes(); toast('Ok. Você pode compartilhar depois pelo cartão azul.'); break;
+    case 'comp-pedir': pedirCompartilhar(); break;
+    case 'comp-parar': await pararCompartilhar('Parei de compartilhar sua localização.'); break;
+    case 'fixo-mapa': if (S.fixo) { S.sel = { chave: S.fixo.chave, parada: S.fixo.parada, data: L.soDia(new Date()) }; irPara('mapa'); } break;
+    case 'fixo-sair': await soltarFixo(); renderResultado(); toast('Ok, tirei o ônibus do topo.'); break;
+    case 'fixo-perdi': await soltarFixo(); renderResultado(); break;
+    case 'tour-prox': proximoPasso(); break;
+    case 'tour-fim': await fimTutorial(); break;
+    case 'tutorial': abrirTutorial(); break;
     case 'er-onibus': { const s3 = itemSelecionado(); abrirReporte(s3 ? { chave: chaveOnibus(s3.o), texto: `${s3.o.sentido} das ${s3.o.saida}`, ponto: s3.parada ? s3.parada.nome : '' } : null); break; }
     case 'er-enviar': await enviarReporte(); break;
     case 'er-voltar': abrirAjustes(); break;
@@ -1393,12 +1710,14 @@ function ligarEventos() {
     if (t.id === 'data' && t.value) { const [y, m, d] = t.value.split('-').map(Number); S.data = new Date(y, m - 1, d); S.sel = null; renderTudo(); }
     if (t.dataset && t.dataset.acao === 'fav-avisar') { const f = S.favs[Number(t.dataset.f)]; if (f) await alternarFav(f.chave, f.parada, t.checked); }
     if (t.dataset && t.dataset.acao === 'vou') { const s = itemSelecionado(); if (s) await alternarVou(chaveOnibus(s.o), t.checked); }
+    if (t.id === 'tour-ok' && S.tour) { S.tour.aceite = t.checked; mostrarPasso(); }
     if (t.id === 'aj-nome') { S.nome = t.value.trim().slice(0, 40); await pref.set('nome', S.nome); toast(S.nome ? `Seus sinais vão aparecer como ${S.nome}.` : 'Seus sinais vão aparecer como "um colega".'); }
   });
   $('ajustes').addEventListener('click', (ev) => { if (ev.target.id === 'ajustes') fecharAjustes(); });
   if (NATIVO) {
     App.addListener('backButton', () => {
       if (!$('portao').hidden) App.exitApp();
+      else if (!$('tour').hidden) { if (S.tour && !PASSOS[S.tour.i].aviso) fimTutorial(); }
       else if (!$('ajustes').hidden) fecharAjustes();
       else if (S.escolhendo) sairEscolha();
       else if (S.aba !== 'inicio') irPara('inicio');
@@ -1406,7 +1725,7 @@ function ligarEventos() {
     });
     App.addListener('resume', () => {
       if (!S.gps || Date.now() - S.gps.quando > 5 * 60000) pegarGPS();
-      renderTudo(); atualizarDados(); reouvir();
+      renderTudo(); atualizarDados(); reouvir(); reouvirVivo();
       if (S.acesso) enviarPendentes();
     });
     LocalNotifications.addListener('localNotificationActionPerformed', (a) => {
@@ -1418,7 +1737,12 @@ function ligarEventos() {
       }
     });
   }
-  setInterval(() => { if (S.aba === 'mapa' && !S.escolhendo) renderMapa(); if (S.aba === 'lembretes') renderLembretes(); reouvir(); }, 30000);
+  setInterval(() => {
+    if (S.aba === 'mapa' && !S.escolhendo) { renderMapa(); desenharVivo(); }
+    if (S.aba === 'lembretes') renderLembretes();
+    if (S.aba === 'inicio' && S.fixo) renderResultado();
+    reouvir(); reouvirVivo();
+  }, 30000);
 }
 
 async function iniciar() {
@@ -1434,6 +1758,9 @@ async function iniciar() {
   S.ultimaChegada = await pref.get('ultimaChegada', {});
   S.acesso = await pref.get('acesso', false);
   S.errosPendentes = await pref.get('errosPendentes', []);
+  S.fixo = await pref.get('fixo', null);
+  if (S.fixo && S.fixo.dia !== L.chaveDia(new Date())) { S.fixo = null; await pref.set('fixo', null); }
+  S.compSalvo = await pref.get('comp', null);
   if (Sinal.ATIVO && !S.acesso) mostrarPortao();
   await carregarDados();
   if (!S.dados) { $('resultado').innerHTML = '<div class="vazio">Não consegui abrir os horários. Feche e abra o app de novo.</div>'; return; }
@@ -1450,10 +1777,12 @@ async function iniciar() {
   pegarGPS();
   reagendarFavoritos();
   atualizarDados();
+  if ((S.acesso || !Sinal.ATIVO) && !(await pref.get('tutorialVisto', false))) setTimeout(abrirTutorial, 800);
   if (Sinal.ATIVO) {
     Sinal.iniciar().then(() => {
       if (!S.acesso) return;
-      conferirAcesso(); reouvir(); enviarPendentes(); if (S.vou.length) Sinal.salvarVou(S.vou).catch(() => {});
+      conferirAcesso(); reouvir(); reouvirVivo(); enviarPendentes();
+      if (S.compSalvo && S.fixo && S.fixo.embarcado && S.compSalvo.chave === S.fixo.chave && Date.now() - S.compSalvo.desde < 2 * 3600000) iniciarCompartilhar(true); if (S.vou.length) Sinal.salvarVou(S.vou).catch(() => {});
     }).catch(() => { S.sinalErro = true; });
   }
 }

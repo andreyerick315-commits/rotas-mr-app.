@@ -249,4 +249,61 @@ body.escolhendo #aba-mapa .folha { max-height: 50%; }
 .erro .t { display: flex; justify-content: space-between; gap: 8px; }
 .erro pre { white-space: pre-wrap; font-size: 11px; background: #fff; padding: 6px; border-radius: 6px; margin: 4px 0; }
 
+/* ônibus fixo no topo */
+.fixo { border-radius: 18px; padding: 14px 16px; margin: 0 0 14px; }
+.fixo.azul { background: linear-gradient(120deg, #0B5FA5, #1E88E5); color: #fff; }
+.fixo.cinza { background: #F1ECE8; color: #4a3a32; }
+.fixo small { font-weight: 800; letter-spacing: .4px; font-size: 12px; opacity: .92; }
+.fixo .h { font-size: 28px; font-weight: 800; display: flex; align-items: center; gap: 10px; margin: 2px 0; }
+.fixo.cinza .h { color: #8a7a70; font-size: 24px; }
+.fixo .sub { font-size: 14px; }
+.fixo .bola { width: 16px; height: 16px; border-radius: 50%; background: #7fd0ff; box-shadow: 0 0 0 6px rgba(127, 208, 255, .35); flex: none; }
+.fixo .bt { display: flex; gap: 8px; margin-top: 10px; }
+.fixo .bt button { flex: 1; border: 0; border-radius: 12px; padding: 12px; font-weight: 800; font-size: 14px; min-height: 46px; }
+.fixo.azul .bt button { background: rgba(255, 255, 255, .18); color: #fff; }
+.fixo.cinza .bt button { background: #fff; border: 2px solid #e3d6cc; color: #4a3a32; }
+.fixo.cinza .bt button.p { background: #1E88E5; color: #fff; border-color: #1E88E5; }
+.ao { display: flex; gap: 8px; align-items: center; background: #E8F2FD; color: #0B3F73; border-radius: 12px; padding: 9px 11px; margin-top: 8px; font-size: 13px; }
+.ao.claro { background: rgba(255, 255, 255, .15); color: #fff; }
+.link.claro { color: #fff; font-weight: 800; }
+.btn.azul, .btn.chegou.azul2 { background: #1E88E5; color: #fff; }
+.btn.azul { width: 100%; min-height: 54px; font-size: 16px; }
+.mk-vivo { text-align: center; }
+.mk-vivo i { font-style: normal; width: 44px; height: 44px; margin: 0 auto; border-radius: 50%; background: #1E88E5; display: grid; place-items: center; font-size: 22px; box-shadow: 0 0 0 9px rgba(30, 136, 229, .28); }
+.mk-vivo span { display: block; background: #fff; border-radius: 10px; padding: 3px 8px; margin-top: 8px; font-size: 12px; font-weight: 800; color: #0B3F73; box-shadow: 0 2px 6px #0003; white-space: nowrap; }
+.painel.pergunta { text-align: left; }
+.painel.pergunta .emoji { font-size: 40px; text-align: center; }
+.painel.pergunta h2 { text-align: center; margin: 4px 0 8px; }
+.painel.pergunta ul { font-size: 14px; line-height: 1.5; padding-left: 20px; }
+.painel.pergunta .btn { width: 100%; margin-top: 8px; }
+
+/* tutorial */
+#tour { position: fixed; inset: 0; z-index: 150; }
+#tour[hidden] { display: none; }
+.tour-fundo { position: absolute; inset: 0; }
+.tour-fundo.centro { background: rgba(20, 12, 8, .72); display: flex; align-items: center; padding: 18px; overflow-y: auto; }
+.tour-escuro { position: absolute; inset: 0; background: rgba(20, 12, 8, .72); }
+.tour-furo { position: absolute; border-radius: 16px; box-shadow: 0 0 0 4px #F2B705, 0 0 0 9999px rgba(20, 12, 8, .72); pointer-events: none; }
+.tour-dedo { position: absolute; font-size: 40px; filter: drop-shadow(0 2px 3px #0008); pointer-events: none; animation: toque 1.2s ease-in-out infinite; }
+@keyframes toque { 50% { transform: translateY(6px) scale(.92); } }
+.tour-caixa { position: absolute; left: 16px; right: 16px; background: #fff; border-radius: 18px; padding: 16px 16px 12px; box-shadow: 0 10px 30px #0006; }
+.tour-caixa .passo { font-size: 12px; font-weight: 800; color: #A3430C; letter-spacing: .5px; }
+.tour-caixa h3 { font-size: 19px; margin: 4px 0 6px; color: var(--tinta); }
+.tour-caixa p { font-size: 15px; color: #4a3a32; line-height: 1.4; margin: 0; }
+.tour-caixa .rodape { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
+.tour-caixa .rodape .btn { flex: none; min-height: 44px; padding: 0 18px; }
+.tour-caixa .pontos { display: flex; gap: 5px; }
+.tour-caixa .pontos i { width: 7px; height: 7px; border-radius: 50%; background: #e3d6cc; display: block; }
+.tour-caixa .pontos i.on { background: var(--vermelho); }
+.tour-aviso { background: #fff; border-radius: 20px; padding: 20px 18px 16px; width: 100%; text-align: center; }
+.tour-aviso .logo { width: 72px; height: 72px; }
+.tour-aviso h2 { margin: 8px 0 4px; }
+.tour-aviso p { color: #4a3a32; margin: 0 0 12px; }
+.tour-aviso .troca { justify-content: center; margin: 14px 0; text-align: left; }
+.tour-aviso .btn { width: 100%; min-height: 52px; }
+.tour-aviso .btn[disabled], .tour-aviso .link[disabled] { opacity: .45; }
+.tour-aviso .link { margin-top: 12px; }
+.aviso-texto { background: #FFF6D8; border-radius: 14px; padding: 12px 14px; font-size: 14px; color: #5a4300; line-height: 1.45; text-align: left; margin: 8px 0; }
+.tour-aviso input[type=checkbox] { width: 22px; height: 22px; }
+
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

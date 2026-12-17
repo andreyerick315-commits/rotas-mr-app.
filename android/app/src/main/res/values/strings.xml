@@ -4,4 +4,8 @@
     <string name="title_activity_main">Rotas Mr</string>
     <string name="package_name">io.github.andreyerick315.rotasmr</string>
     <string name="custom_url_scheme">io.github.andreyerick315.rotasmr</string>
+    <!-- "Estou no ônibus": aviso fixo enquanto compartilha a localização (@capacitor-community/background-geolocation) -->
+    <string name="capacitor_background_geolocation_notification_channel_name">Compartilhando o ônibus</string>
+    <string name="capacitor_background_geolocation_notification_icon">drawable/ic_stat_onibus</string>
+    <string name="capacitor_background_geolocation_notification_color">#1E88E5</string>
 </resources>

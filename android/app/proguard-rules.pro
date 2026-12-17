@@ -19,3 +19,7 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# Plugins Capacitor que o R8 não pode renomear
+-keep class io.github.andreyerick315.rotasmr.SomAvisoPlugin { *; }
+-keep class com.equimaps.capacitor_background_geolocation.** { *; }

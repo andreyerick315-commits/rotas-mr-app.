@@ -49,6 +49,7 @@ sem ele os sinais só ficam guardados (é pouco espaço) e o app continua mostra
 - `acessos/{id}`: aparelhos liberados. Apagar um tira o acesso.
 - `registros/{id}`: horários do botão "Chegou!" (ônibus, ponto, dia, minuto).
 - `erros/{id}`: erros reportados (texto, ônibus, versão, modelo do celular, erros técnicos). Só o administrador lê.
+- `aoVivo/{id}`: última posição de quem tocou em "Estou no ônibus" e aceitou compartilhar (some quando para).
 - `colaboradores/{id}`: só a lista de ônibus que aquele celular marcou "Vou pegar". Sem nome.
 - `sinais/{id}`: ônibus, dia, ponto, posição arredondada (~1 m), horário e o nome que a pessoa
   escreveu em Ajustes (vazio = "um colega"). Qualquer pessoa com o app consegue ler os sinais.

@@ -3,7 +3,8 @@
   "appName": "Rotas Mr",
   "webDir": "www",
   "android": {
-    "allowMixedContent": false
+    "allowMixedContent": false,
+    "useLegacyBridge": true
   },
   "plugins": {
     "LocalNotifications": {

@@ -1,6 +1,7 @@
 // "Sinalizar chegada": troca de sinais entre colaboradores pelo Firebase (Firestore + login anônimo).
 // Só funciona com FIREBASE_CONFIG preenchido. Nada aqui roda se ATIVO for false.
 import { FIREBASE_CONFIG } from './firebase-config.js';
+import { CapacitorHttp } from '@capacitor/core';
 
 export const ATIVO = !!(FIREBASE_CONFIG && FIREBASE_CONFIG.projectId);
 
@@ -179,4 +180,62 @@ export async function marcarErro(id, status) {
 export async function apagarErro(id) {
   await iniciar(); const { doc, deleteDoc } = fb.fs;
   await deleteDoc(doc(fb.db, 'erros', id));
+}
+
+// ---------------------------------------------------------------- localização ao vivo ("Estou no ônibus")
+// Com o app em segundo plano o Android freia a internet do WebView depois de ~5 min, então quem compartilha
+// grava pela API REST do Firestore usando o HTTP nativo do Capacitor (CapacitorHttp).
+const BASE = () => `https://firestore.googleapis.com/v1/projects/${FIREBASE_CONFIG.projectId}/databases/(default)/documents`;
+let token = { valor: null, expira: 0, refresh: null };
+async function tokenAtual() {
+  await iniciar();
+  const u = fb.a.currentUser;
+  if (!token.valor) {
+    const r = await u.getIdTokenResult();
+    token = { valor: r.token, expira: new Date(r.expirationTime).getTime(), refresh: u.refreshToken };
+  }
+  if (Date.now() > token.expira - 5 * 60000) {
+    const r = await CapacitorHttp.post({
+      url: `https://securetoken.googleapis.com/v1/token?key=${FIREBASE_CONFIG.apiKey}`,
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      data: { grant_type: 'refresh_token', refresh_token: token.refresh || u.refreshToken },
+    });
+    const j = typeof r.data === 'string' ? JSON.parse(r.data) : r.data;
+    if (r.status !== 200 || !j.id_token) throw Object.assign(new Error('token'), { code: 'token' });
+    token = { valor: j.id_token, expira: Date.now() + Number(j.expires_in || 3600) * 1000, refresh: j.refresh_token || token.refresh };
+  }
+  return token.valor;
+}
+export async function enviarAoVivo({ chave, dia, ponto, lat, lng, prec }) {
+  const uid = await iniciar(); if (!uid) return;
+  const t = await tokenAtual();
+  const nome = `projects/${FIREBASE_CONFIG.projectId}/databases/(default)/documents/aoVivo/${uid}`;
+  const r = await CapacitorHttp.post({
+    url: `${BASE()}:commit`,
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t}` },
+    data: { writes: [{
+      update: { name: nome, fields: {
+        chave: { stringValue: String(chave).slice(0, 80) }, dia: { stringValue: dia }, ponto: { stringValue: String(ponto).slice(0, 60) },
+        lat: { doubleValue: Math.round(lat * 1e5) / 1e5 }, lng: { doubleValue: Math.round(lng * 1e5) / 1e5 },
+        prec: { integerValue: String(Math.min(9999, Math.round(prec || 0))) },
+        expira: { timestampValue: new Date(Date.now() + 3 * 3600000).toISOString() },
+      } },
+      updateTransforms: [{ fieldPath: 'quando', setToServerValue: 'REQUEST_TIME' }],
+    }] },
+  });
+  if (r.status >= 300) throw Object.assign(new Error('aoVivo ' + r.status), { code: 'http-' + r.status });
+}
+export async function pararAoVivo() {
+  const uid = await iniciar(); if (!uid) return;
+  const t = await tokenAtual();
+  await CapacitorHttp.request({ method: 'DELETE', url: `${BASE()}/aoVivo/${uid}`, headers: { Authorization: `Bearer ${t}` } });
+}
+// Quem espera: posições ao vivo de hoje desses ônibus. cb(lista)
+export async function ouvirAoVivo(chaves, dia, cb) {
+  if (!chaves.length || !(await iniciar())) return () => {};
+  const { collection, query, where, onSnapshot } = fb.fs;
+  const q = query(collection(fb.db, 'aoVivo'), where('dia', '==', dia), where('chave', 'in', chaves.slice(0, 30)));
+  return onSnapshot(q, (snap) => {
+    cb(snap.docs.map((d) => { const x = d.data({ serverTimestamps: 'estimate' }); return { uid: d.id, ...x, quando: x.quando ? x.quando.toDate() : new Date() }; }));
+  }, () => cb(null));
 }

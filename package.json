@@ -9,6 +9,7 @@
     "test": "node --test test/logica.test.mjs"
   },
   "dependencies": {
+    "@capacitor-community/background-geolocation": "^2.0.0",
     "@capacitor/android": "9.2.0",
     "@capacitor/app": "9.0.2",
     "@capacitor/app-launcher": "9.0.2",

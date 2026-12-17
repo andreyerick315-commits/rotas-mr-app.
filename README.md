@@ -14,6 +14,11 @@ App Android (não oficial) para consultar os ônibus da MR Transportes até a MB
 - **Reportar um erro:** em Ajustes ou no Mapa; o administrador vê a lista em Ajustes.
 - **Código de acesso:** o app só abre com um código de uso único, gerado pelo administrador em Ajustes.
 
+- **Estou no ônibus:** o ônibus fica fixo no topo (azul) e, se a pessoa aceitar, a localização dela é compartilhada até o fim da rota para os colegas verem o 🚌 ao vivo.
+- **Tutorial:** na primeira vez o app mostra o aviso de responsabilidade e ensina cada função (Ajustes → Ver o tutorial de novo).
+
+As rotas, os pontos e os horários são os informados pela MR Transportes; a hora em cada ponto é estimada.
+
 Criado por **Andrey Erick**.
 
 ## Baixar

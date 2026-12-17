@@ -86,6 +86,22 @@ service cloud.firestore {
       allow update: if ehAdmin() && d().diff(resource.data).affectedKeys().hasOnly(['status']);
     }
 
+    // "Estou no ônibus": última posição de quem está compartilhando (um documento por aparelho).
+    match /aoVivo/{uid} {
+      allow read: if temAcesso();
+      allow create, update: if temAcesso() && request.auth.uid == uid
+        && d().keys().hasOnly(['chave', 'dia', 'ponto', 'lat', 'lng', 'prec', 'quando', 'expira'])
+        && d().chave is string && d().chave.size() <= 80
+        && d().dia is string && d().dia.size() == 10
+        && d().ponto is string && d().ponto.size() <= 60
+        && d().lat is number && d().lat > -9.5 && d().lat < -7.0
+        && d().lng is number && d().lng > -36.5 && d().lng < -34.5
+        && d().prec is int
+        && d().quando == request.time
+        && d().expira is timestamp;
+      allow delete: if logado() && request.auth.uid == uid;
+    }
+
     // "Chegou": hora em que o ônibus chegou num ponto. Um registro por pessoa, ônibus, ponto e dia.
     // O minuto tem que bater com a hora do servidor (Recife, UTC-3), com 2 min de folga.
     match /registros/{id} {
