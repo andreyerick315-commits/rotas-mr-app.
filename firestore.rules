@@ -1,34 +1,88 @@
 rules_version = '2';
-// Regras do "Sinalizar chegada" (Rotas Mr). Cole no Firebase: Firestore Database > Regras > Publicar.
+// Regras do Rotas Mr. Cole no Firebase: Firestore Database > Regras > Publicar.
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Quais ônibus cada celular marcou "Vou pegar". Sem nome: só as chaves dos ônibus.
+    function logado() { return request.auth != null; }
+    function ehAdmin() { return logado() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
+    function temAcesso() { return ehAdmin() || (logado() && exists(/databases/$(database)/documents/acessos/$(request.auth.uid))); }
+    function d() { return request.resource.data; }
+
+    // Quem pode gerar códigos. Só se cria pelo console do Firebase (id = ID do aparelho do administrador).
+    match /admins/{uid} {
+      allow get: if logado() && request.auth.uid == uid;
+      allow list, write: if false;
+    }
+
+    // Códigos de acesso: o administrador cria; cada código é usado uma vez só.
+    match /convites/{codigo} {
+      allow get: if logado();
+      allow list, delete: if ehAdmin();
+      allow create: if ehAdmin()
+        && d().keys().hasOnly(['criadoPor', 'criadoEm', 'usado'])
+        && d().criadoPor == request.auth.uid && d().criadoEm == request.time && d().usado == false
+        && codigo.size() == 8;
+      // usar o código: de livre para usado, só pela própria pessoa, junto com o registro em /acessos
+      allow update: if logado() && resource.data.usado == false
+        && d().diff(resource.data).affectedKeys().hasOnly(['usado', 'usadoPor', 'usadoEm'])
+        && d().usado == true && d().usadoPor == request.auth.uid && d().usadoEm == request.time
+        && existsAfter(/databases/$(database)/documents/acessos/$(request.auth.uid));
+    }
+
+    // Aparelhos liberados. O administrador pode apagar (tira o acesso).
+    match /acessos/{uid} {
+      allow get: if logado() && (request.auth.uid == uid || ehAdmin());
+      allow list, delete: if ehAdmin();
+      allow create: if logado() && request.auth.uid == uid
+        && d().keys().hasOnly(['codigo', 'em'])
+        && d().em == request.time
+        && get(/databases/$(database)/documents/convites/$(d().codigo)).data.usado == false
+        && getAfter(/databases/$(database)/documents/convites/$(d().codigo)).data.usadoPor == uid;
+      allow update: if false;
+    }
+
+    // Quais ônibus cada aparelho marcou "Vou pegar". Sem nome.
     match /colaboradores/{uid} {
-      allow read: if request.auth != null;
-      allow create, update: if request.auth != null && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['onibus', 'atualizado'])
-        && request.resource.data.onibus is list
-        && request.resource.data.onibus.size() <= 20
-        && request.resource.data.atualizado == request.time;
-      allow delete: if request.auth != null && request.auth.uid == uid;
+      allow read: if temAcesso();
+      allow create, update: if temAcesso() && request.auth.uid == uid
+        && d().keys().hasOnly(['onibus', 'atualizado'])
+        && d().onibus is list && d().onibus.size() <= 20
+        && d().atualizado == request.time;
+      allow delete: if logado() && request.auth.uid == uid;
     }
 
     // Sinais de chegada. Ninguém edita nem apaga o sinal dos outros.
     match /sinais/{id} {
-      allow read: if request.auth != null;
-      allow create: if request.auth != null
-        && request.resource.data.keys().hasOnly(['uid', 'chave', 'dia', 'ponto', 'nome', 'lat', 'lng', 'quando', 'expira'])
-        && request.resource.data.uid == request.auth.uid
-        && request.resource.data.chave is string && request.resource.data.chave.size() <= 80
-        && request.resource.data.dia is string && request.resource.data.dia.size() == 10
-        && request.resource.data.ponto is string && request.resource.data.ponto.size() <= 60
-        && request.resource.data.nome is string && request.resource.data.nome.size() <= 40
-        && request.resource.data.lat is number && request.resource.data.lat > -9.5 && request.resource.data.lat < -7.0
-        && request.resource.data.lng is number && request.resource.data.lng > -36.5 && request.resource.data.lng < -34.5
-        && request.resource.data.quando == request.time
-        && request.resource.data.expira is timestamp;
+      allow read: if temAcesso();
+      allow create: if temAcesso()
+        && d().keys().hasOnly(['uid', 'chave', 'dia', 'ponto', 'nome', 'lat', 'lng', 'quando', 'expira'])
+        && d().uid == request.auth.uid
+        && d().chave is string && d().chave.size() <= 80
+        && d().dia is string && d().dia.size() == 10
+        && d().ponto is string && d().ponto.size() <= 60
+        && d().nome is string && d().nome.size() <= 40
+        && d().lat is number && d().lat > -9.5 && d().lat < -7.0
+        && d().lng is number && d().lng > -36.5 && d().lng < -34.5
+        && d().quando == request.time
+        && d().expira is timestamp;
       allow update, delete: if false;
+    }
+
+    // "Chegou": hora em que o ônibus chegou num ponto. Um registro por pessoa, ônibus, ponto e dia.
+    // O minuto tem que bater com a hora do servidor (Recife, UTC-3), com 2 min de folga.
+    match /registros/{id} {
+      allow read: if temAcesso();
+      allow create, update: if temAcesso()
+        && id.matches(request.auth.uid + '_.*')
+        && d().keys().hasOnly(['uid', 'chave', 'ponto', 'dia', 'minuto', 'quando'])
+        && d().uid == request.auth.uid
+        && d().chave is string && d().chave.size() <= 80
+        && d().ponto is string && d().ponto.size() <= 60
+        && d().dia is string && d().dia.size() == 10
+        && d().minuto is int && d().minuto >= 0 && d().minuto < 1440
+        && d().quando == request.time
+        && math.abs(d().minuto - ((request.time.hours() * 60 + request.time.minutes() + 1260) % 1440)) <= 2;
+      allow delete: if logado() && resource.data.uid == request.auth.uid;
     }
   }
 }
