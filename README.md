@@ -24,6 +24,11 @@ App Android (não oficial) para consultar os ônibus da MR Transportes até a MB
 
 As rotas, os pontos e os horários são os informados pela MR Transportes; a hora em cada ponto é estimada.
 
+## iPhone (versão web)
+Abra **https://andreyerick315-commits.github.io/rotas-mr-app./** no Safari e toque em **Compartilhar → Adicionar à Tela de Início**.
+Limites no iPhone: o aviso só aparece com o app aberto, o "Estou no ônibus" só compartilha com a tela ligada e não dá para escolher o som.
+(Publicada pelo workflow `pages.yml`; no GitHub, Settings → Pages → Source precisa estar em **GitHub Actions**.)
+
 Criado por **Andrey Erick**.
 
 ## Baixar

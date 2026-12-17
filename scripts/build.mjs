@@ -11,7 +11,7 @@ await build({
   minify: true,
   format: 'esm',
   splitting: true, // o Firebase (sinal de chegada) fica num pedaço separado e só carrega se estiver configurado
-  target: ['chrome100'],
+  target: ['chrome100', 'safari15'], // Android (WebView) e iPhone (versão web)
   outdir: 'www',
   chunkNames: 'pedacos/[name]-[hash]',
   logLevel: 'warning',
@@ -22,4 +22,29 @@ for (const f of fs.readdirSync('src/img')) fs.copyFileSync(`src/img/${f}`, `www/
 fs.copyFileSync('node_modules/maplibre-gl/dist/maplibre-gl.css', 'www/maplibre-gl.css');
 fs.copyFileSync('node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs', 'www/maplibre-gl-worker.mjs');
 fs.copyFileSync('data/rotas.json', 'www/dados.json');
+
+// ---- versão web (iPhone): manifesto + service worker que guarda o app para abrir sem internet
+fs.writeFileSync('www/manifest.webmanifest', JSON.stringify({
+  name: 'Rotas Mr', short_name: 'Rotas Mr', lang: 'pt-BR', start_url: './', scope: './', display: 'standalone',
+  background_color: '#E8581C', theme_color: '#E8581C',
+  icons: [{ src: 'img/icone-192.png', sizes: '192x192', type: 'image/png' }, { src: 'img/icone-512.png', sizes: '512x512', type: 'image/png' }],
+}, null, 2));
+const arquivos = [];
+const andar = (d) => { for (const f of fs.readdirSync(d, { withFileTypes: true })) { const c = `${d}/${f.name}`; if (f.isDirectory()) andar(c); else arquivos.push(c.slice(4)); } };
+andar('www');
+const { createHash } = await import('node:crypto');
+const h = createHash('sha1'); for (const f of arquivos.sort()) h.update(f).update(fs.readFileSync(`www/${f}`));
+const versao = h.digest('hex').slice(0, 10);
+fs.writeFileSync('www/sw.js', `// Gerado pelo build. Guarda o app (cache) e pega os horários novos quando tem internet.
+const CACHE = 'rotasmr-${versao}';
+const ARQUIVOS = ${JSON.stringify(['./', ...arquivos.filter((f) => f !== 'sw.js')])};
+self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARQUIVOS)).then(() => self.skipWaiting())); });
+self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
+self.addEventListener('fetch', (e) => {
+  const u = new URL(e.request.url);
+  if (e.request.method !== 'GET' || u.origin !== location.origin) return; // mapa, Firebase e GitHub vão direto
+  if (u.pathname.endsWith('dados.json')) { e.respondWith(fetch(e.request).then((r) => { const c = r.clone(); caches.open(CACHE).then((k) => k.put(e.request, c)); return r; }).catch(() => caches.match(e.request))); return; }
+  e.respondWith(caches.match(e.request, { ignoreSearch: true }).then((r) => r || fetch(e.request)));
+});
+`);
 console.log('www pronto');

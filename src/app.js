@@ -14,6 +14,8 @@ const BG = registerPlugin('BackgroundGeolocation'); // @capacitor-community/back
 
 const URL_DADOS = 'https://raw.githubusercontent.com/andreyerick315-commits/rotas-mr-app./main/data/rotas.json';
 const LINK_APP = 'https://github.com/andreyerick315-commits/rotas-mr-app./releases/latest/download/RotasMr.apk';
+const LINK_IPHONE = 'https://andreyerick315-commits.github.io/rotas-mr-app./'; // versão web (GitHub Pages)
+const LINKS_TEXTO = `Android: ${LINK_APP}\niPhone (abra no Safari e toque em Compartilhar → Adicionar à Tela de Início): ${LINK_IPHONE}`;
 const ESTILO_MAPA = 'https://tiles.openfreemap.org/styles/liberty';
 const NATIVO = Capacitor.isNativePlatform();
 const ID_FAV0 = 100000;
@@ -272,7 +274,7 @@ function renderResultado() {
   const el = $('resultado');
   if (!S.dados) return;
   const lugar = lugarAtual();
-  const banner = blocoAtualizacao(true) + blocoFixo() + bannerDia();
+  const banner = blocoInstalar() + blocoAtualizacao(true) + blocoFixo() + bannerDia();
   if (!lugar) {
     S.resultado = null;
     el.innerHTML = banner + `<div class="vazio">${S.sentido === 'Volta' && !S.casa ? 'Salve a Minha casa ou use "Onde estou agora" para ver os ônibus de volta.' : 'Assim que o GPS achar você, os ônibus aparecem aqui.'}</div>`;
@@ -887,8 +889,25 @@ function textoAviso(o, parada, antes) {
   };
 }
 const canal = () => (NATIVO && S.cfg.som && S.cfg.som.canal) || 'onibus';
+// Versão web (iPhone): o navegador não agenda notificação; o aviso aparece na tela se o app estiver aberto.
+const timersWeb = new Map();
+function agendarWeb(lista) {
+  for (const n of lista) {
+    const ms = new Date(n.quando) - Date.now();
+    if (ms < 0 || ms > 24 * 3600000) continue;
+    clearTimeout(timersWeb.get(n.nid));
+    timersWeb.set(n.nid, setTimeout(() => {
+      timersWeb.delete(n.nid);
+      try { if (window.Notification && Notification.permission === 'granted') new Notification(n.title, { body: n.body, icon: 'img/icone-192.png' }); } catch { /* sem notificação */ }
+      $('ajustes').innerHTML = `<div class="painel pergunta" role="alertdialog" aria-label="Aviso"><div class="emoji">🔔</div><h2>${esc(n.title)}</h2><p>${esc(n.body)}</p><button class="btn vermelho" data-acao="fechar">Ok</button></div>`;
+      $('ajustes').hidden = false;
+      try { navigator.vibrate && navigator.vibrate([300, 150, 300]); } catch { /* ok */ }
+    }, ms));
+  }
+}
 async function agendar(lista) {
   if (!lista.length) return;
+  if (!NATIVO) { agendarWeb(lista); return; }
   try {
     await LocalNotifications.schedule({
       notifications: lista.map((n) => ({
@@ -910,7 +929,7 @@ async function avisarUmaVez(sel) {
   await agendar([item]);
   S.lembretes = S.lembretes.filter((l) => !(l.chave === item.chave && l.parada === item.parada && l.base === item.base)).concat(item);
   await pref.set('lembretes', S.lembretes);
-  toast(`Aviso marcado: ${quandoTexto(quando)}.`);
+  toast(NATIVO ? `Aviso marcado: ${quandoTexto(quando)}.` : `Aviso marcado: ${quandoTexto(quando)}. No iPhone ele só aparece com o Rotas Mr aberto na tela.`);
   if (S.exato === 'denied') toast('Para o aviso sair na hora certa, permita "Alarmes e lembretes" para o Rotas Mr.');
   renderLembretes();
 }
@@ -1589,6 +1608,16 @@ async function apagarTrajetosDe(chave) {
   catch { toast('Não consegui apagar. Confira a internet.'); }
 }
 
+// ---------------------------------------------------------------- Versão web: instalar no iPhone
+const ehIphone = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const instalado = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+function blocoInstalar() {
+  if (NATIVO || instalado() || S.instalarFechado) return '';
+  if (ehIphone()) return `<div class="atualiza"><span>📲</span><div><b>Instale no iPhone</b><br>Toque em <b>Compartilhar</b> (o quadrado com a seta ⬆️) e depois em <b>Adicionar à Tela de Início</b>.</div><button class="link" data-acao="instalar-fechar" aria-label="Fechar">✕</button></div>`;
+  if (/Android/.test(navigator.userAgent)) return `<div class="atualiza"><span>🤖</span><div><b>No Android, use o app</b><br>Tem aviso com som e localização com a tela desligada.</div><button class="btn vermelho" data-acao="baixar-app">Baixar</button></div>`;
+  return '';
+}
+
 // ---------------------------------------------------------------- Procurar atualização (GitHub Releases)
 const API_RELEASE = 'https://api.github.com/repos/andreyerick315-commits/rotas-mr-app./releases/latest';
 const numVersao = (v) => String(v || '').replace(/^v/, '').split('.').map((x) => parseInt(x, 10) || 0);
@@ -1787,7 +1816,7 @@ function gerarAleatorio() {
   const a = new Uint32Array(8); crypto.getRandomValues(a);
   return [...a].map((x) => L.LETRAS_CODIGO[x % L.LETRAS_CODIGO.length]).join('');
 }
-const textoCodigo = (c) => `🚌 Rotas Mr: seu código de acesso é ${L.mostrarCodigo(c)} (vale uma vez só).\nBaixe o app (Android): ${LINK_APP}`;
+const textoCodigo = (c) => `🚌 Rotas Mr: seu código de acesso é ${L.mostrarCodigo(c)} (vale uma vez só).\n${LINKS_TEXTO}`;
 function blocoCodigos() {
   if (S.codigos === null) {
     S.codigos = 'carregando';
@@ -1940,9 +1969,9 @@ function abrirAjustes() {
     <div class="aviso-texto"><b>⚠️ Aviso</b><br>${textoResponsabilidade()}</div>
     <button class="btn claro" data-acao="tutorial">Ver o tutorial de novo</button>
     <h3>Atualização</h3>
-    <p class="mini">Você está na versão ${esc(S.versaoApp || '?')}.</p>
+    ${NATIVO ? `<p class="mini">Você está na versão ${esc(S.versaoApp || '?')}.</p>
     <button class="btn claro" data-acao="procurar-atualizacao">🔄 Procurar atualização</button>
-    ${blocoAtualizacao(false)}
+    ${blocoAtualizacao(false)}` : '<p class="mini">Na versão de iPhone o app se atualiza sozinho quando você abre com internet.</p>'}
     <div class="autor">Criado por <b>Andrey Erick</b></div>
     <p class="mini">Mapa: OpenFreeMap · © OpenMapTiles · dados © colaboradores do OpenStreetMap.</p>
   </div>`;
@@ -1991,9 +2020,9 @@ function mensagem(o, paradaNome) {
   const p = L.paradasComHora(o, S.dados).find((x) => x.nome === paradaNome) || null;
   const dias = L.diasTexto(o);
   if (o.sentido === 'Ida') {
-    return `🚌 Pega o ônibus das ${o.saida} da MR no ponto ${paradaNome || ''}${p && p.min != null ? ` (passa ~${L.hhmm(p.min)})` : ''}. Chega na MBRF ${o.chegada}. Roda ${dias}.\n\nBaixe o Rotas Mr: ${LINK_APP}`;
+    return `🚌 Pega o ônibus das ${o.saida} da MR no ponto ${paradaNome || ''}${p && p.min != null ? ` (passa ~${L.hhmm(p.min)})` : ''}. Chega na MBRF ${o.chegada}. Roda ${dias}.\n\nRotas Mr — ${LINKS_TEXTO}`;
   }
-  return `🚌 Volta das ${o.saida} da MR saindo da MBRF. ${paradaNome ? `Desce no ${paradaNome}${p && p.min != null ? ` (~${L.hhmm(p.min)})` : ''}` : 'Porta a porta'}. Roda ${dias}.\n\nBaixe o Rotas Mr: ${LINK_APP}`;
+  return `🚌 Volta das ${o.saida} da MR saindo da MBRF. ${paradaNome ? `Desce no ${paradaNome}${p && p.min != null ? ` (~${L.hhmm(p.min)})` : ''}` : 'Porta a porta'}. Roda ${dias}.\n\nRotas Mr — ${LINKS_TEXTO}`;
 }
 const zap = (txt) => abrirLink('https://wa.me/?text=' + encodeURIComponent(txt));
 
@@ -2112,6 +2141,7 @@ async function aoClicar(ev) {
     case 'tour-prox': proximoPasso(); break;
     case 'tour-fim': await fimTutorial(); break;
     case 'tutorial': abrirTutorial(); break;
+    case 'instalar-fechar': S.instalarFechado = true; await pref.set('instalarFechado', true); renderResultado(); break;
     case 'adm-abrir': S.rasc = null; S.trajs = null; abrirAdmin('onibus'); break;
     case 'adm-fechar': if (mudancas()) toast('O rascunho fica guardado até você publicar ou descartar.'); fecharAdmin(); break;
     case 'adm-aba': S.admAba = b.dataset.a; S.admBusca = ''; S.admEdit = null; renderAdmin(); break;
@@ -2193,7 +2223,7 @@ async function aoClicar(ev) {
       await pref.set('cfg', S.cfg); await reagendarFavoritos(); fecharAjustes(); renderTudo(); toast('Ajustes salvos.'); break;
     }
     case 'atualizar': await atualizarDados(true); if (ajustesAbertos()) abrirAjustes(); break;
-    case 'zap-app': zap(`🚌 Rotas Mr: horários e pontos dos ônibus da MR até a MBRF, com aviso antes de o ônibus passar.\nBaixe aqui (Android): ${LINK_APP}`); break;
+    case 'zap-app': zap(`🚌 Rotas Mr: horários e pontos dos ônibus da MR até a MBRF, com aviso antes de o ônibus passar.\n${LINKS_TEXTO}`); break;
     default: break;
   }
 }
@@ -2227,12 +2257,7 @@ function ligarEventos() {
       else if (S.aba !== 'inicio') irPara('inicio');
       else App.exitApp();
     });
-    App.addListener('resume', () => {
-      if (!S.gps || Date.now() - S.gps.quando > 5 * 60000) pegarGPS();
-      renderTudo(); atualizarDados(); reouvir(); reouvirVivo(); reouvirChat();
-      if (S.acesso) buscarPatch();
-      if (S.acesso) enviarPendentes();
-    });
+    App.addListener('resume', aoVoltar);
     LocalNotifications.addListener('localNotificationActionPerformed', (a) => {
       const ex = (a.notification && a.notification.extra) || {};
       if (ex.chave && acharOnibus(ex.chave)) {
@@ -2242,6 +2267,8 @@ function ligarEventos() {
       }
     });
   }
+  // versão web (iPhone): voltar para o app = trazer a aba do navegador para a frente
+  if (!NATIVO) document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') aoVoltar(); });
   setInterval(() => {
     if (S.aba === 'mapa' && !S.escolhendo) { renderMapa(); desenharVivo(); }
     if (S.aba === 'lembretes') renderLembretes();
@@ -2250,6 +2277,11 @@ function ligarEventos() {
   }, 30000);
 }
 
+function aoVoltar() {
+  if (!S.gps || Date.now() - S.gps.quando > 5 * 60000) pegarGPS();
+  renderTudo(); atualizarDados(); reouvir(); reouvirVivo(); reouvirChat();
+  if (S.acesso) { buscarPatch(); enviarPendentes(); }
+}
 async function iniciar() {
   ligarEventos();
   if (NATIVO) {
@@ -2267,6 +2299,8 @@ async function iniciar() {
   if (S.fixo && S.fixo.dia !== L.chaveDia(new Date())) { S.fixo = null; await pref.set('fixo', null); }
   S.compSalvo = await pref.get('comp', null);
   S.lidas = await pref.get('lidas', {});
+  S.instalarFechado = await pref.get('instalarFechado', false);
+  if (!NATIVO && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
   if (Sinal.ATIVO && !S.acesso) mostrarPortao();
   await carregarDados();
   if (!S.dados) { $('resultado').innerHTML = '<div class="vazio">Não consegui abrir os horários. Feche e abra o app de novo.</div>'; return; }
