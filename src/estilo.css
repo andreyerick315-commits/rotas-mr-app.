@@ -208,4 +208,36 @@ body.escolhendo #aba-mapa .folha { max-height: 50%; }
 .escuro .feed b { color: #fff; }
 .sinalizado { color: #3ddc84; font-size: 12px; }
 
+/* ponto deste ônibus, Chegou e horário real */
+.porque { background: #EEF6FF; border-radius: 12px; padding: 9px 11px; font-size: 13px; color: #123c69; margin-top: 8px; }
+.ped { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.ped button { border: 2px solid var(--linha); background: #FBF7F3; border-radius: 20px; padding: 8px 11px; font-size: 13px; font-weight: 700; color: #5a4a40; min-height: 40px; display: inline-flex; align-items: center; gap: 4px; }
+.ped button.on { background: #FFF1E0; border-color: var(--laranja); color: #A3430C; }
+.ped small { font-weight: 400; color: var(--suave); }
+.btn.chegou { width: 100%; background: linear-gradient(120deg, #0B5FA5, #1E88E5); color: #fff; font-size: 17px; min-height: 56px; margin-top: 8px; }
+.media { display: flex; gap: 10px; align-items: center; background: #F7F1EB; border-radius: 12px; padding: 10px 12px; margin-top: 8px; font-size: 13px; }
+.media.meu { outline: 2px solid var(--laranja); background: #FFF6EC; }
+.media b.n { font-size: 22px; color: var(--vinho); }
+
+/* portão (código de acesso) */
+#portao { position: fixed; inset: 0; z-index: 100; }
+#portao[hidden] { display: none; }
+.gate { position: absolute; inset: 0; overflow-y: auto; background: linear-gradient(160deg, var(--laranja), var(--laranja2)); display: flex; flex-direction: column; align-items: center; padding: calc(var(--topo) + 70px) 26px 30px; color: #fff; text-align: center; }
+.gate .logo { width: 96px; height: 96px; }
+.gate h2 { font-size: 26px; margin: 18px 0 6px; }
+.gate p { font-size: 15px; margin: 0 0 18px; }
+.gate .codigo { background: #fff; border: 0; border-radius: 16px; width: 100%; padding: 16px; font: 800 26px system-ui; letter-spacing: 5px; color: #1E1A18; text-align: center; text-transform: uppercase; }
+.gate .btn { flex: none; width: 100%; margin-top: 14px; min-height: 56px; font-size: 17px; }
+.gate-msg { min-height: 22px; margin-top: 12px; font-weight: 700; }
+.gate small { display: block; margin-top: 10px; font-size: 13px; opacity: .92; }
+.gate-id { margin-top: auto; padding-top: 30px; font-size: 12px; opacity: .9; word-break: break-all; }
+.gate .link.claro { color: #fff; font-weight: 700; }
+.cod { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--linha); padding: 9px 0; font-size: 14px; }
+.cod code { font: 800 16px ui-monospace, monospace; letter-spacing: 2px; flex: 1; }
+.st2 { font-size: 12px; font-weight: 800; border-radius: 20px; padding: 4px 9px; }
+.livre { background: #E9F7EF; color: #0B5A32; }
+.usado { background: #F1ECE8; color: #8a7a70; }
+.novo2 { background: #FFF6D8; border-radius: 12px; padding: 12px; margin-top: 8px; font-size: 14px; }
+.novo2 code { display: block; font: 800 28px ui-monospace, monospace; letter-spacing: 5px; text-align: center; color: var(--vinho); margin: 6px 0; }
+
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

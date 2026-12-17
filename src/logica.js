@@ -95,7 +95,20 @@ export function lugarMaisPerto(dados, lugar) {
 
 // Busca os ônibus para o lugar, sentido, dia e hora.
 // Ida: hora = quando quer chegar na MBRF. Volta: hora = quando sai da MBRF.
-export function buscar({ dados, sentido, lugar, data, horaMin, janela = 90, maxKm = 1.5 }) {
+// Ponto a usar no ônibus: na ida, o ÚLTIMO ponto da rota que fica até FOLGA_PONTO_KM mais longe que o mais perto
+// (o ônibus passa nele mais tarde, sem dar a volta com você dentro); na volta, o PRIMEIRO (você desce antes).
+export const FOLGA_PONTO_KM = 0.4;
+export function escolherPonto(ps, lugar, sentido, maxKm = Infinity) {
+  const c = ps.filter((p) => !p.brf).map((p) => ({ p, dist: km(lugar, p) * FATOR_RUA }));
+  if (!c.length) return null;
+  const perto = c.reduce((a, b) => (b.dist < a.dist ? b : a));
+  const ok = c.filter((x) => x.dist <= perto.dist + FOLGA_PONTO_KM && x.dist <= Math.max(maxKm, perto.dist));
+  const escolhido = sentido === 'Ida' ? ok[ok.length - 1] : ok[0];
+  return { ...escolhido, maisPerto: perto };
+}
+
+// preferida(o) (opcional): nome do ponto que a pessoa escolheu para esse ônibus.
+export function buscar({ dados, sentido, lugar, data, horaMin, janela = 90, maxKm = 1.5, preferida = null }) {
   const itens = [];
   let maisPerto = null;
   const emVitoria = km(lugar, VSA_CENTRO) < 6;
@@ -106,17 +119,21 @@ export function buscar({ dados, sentido, lugar, data, horaMin, janela = 90, maxK
     const ps = paradasComHora(o, dados);
     let cand = null;
     if (o.porta && emVitoria) cand = { p: null, dist: 0 };
-    for (const p of ps) {
-      if (p.brf) continue;
-      const d = km(lugar, p) * FATOR_RUA;
-      if (!cand || d < cand.dist) cand = { p, dist: d };
+    else {
+      const e = escolherPonto(ps, lugar, sentido, maxKm);
+      const pref = preferida && preferida(o);
+      const pp = pref ? ps.find((p) => p.nome === pref) : null;
+      if (pp) cand = { p: pp, dist: km(lugar, pp) * FATOR_RUA, maisPerto: e && e.maisPerto, escolhida: true };
+      else if (e) cand = e;
     }
     if (!cand) continue;
-    if (!maisPerto || cand.dist < maisPerto.dist) maisPerto = { ...cand, o };
-    if (cand.dist > maxKm) continue;
+    const base = cand.maisPerto || cand;
+    if (!maisPerto || base.dist < maisPerto.dist) maisPerto = { ...base, o };
+    if ((cand.escolhida ? base.dist : cand.dist) > maxKm) continue;
     const ref = sentido === 'Ida' ? paraMin(o.chegada) : paraMin(o.saida);
     const dif = sentido === 'Ida' ? (((horaMin - ref) % 1440) + 1440) % 1440 : (((ref - horaMin) % 1440) + 1440) % 1440;
-    itens.push({ o, parada: cand.p, dist: cand.dist, dif, abs: Math.min(dif, 1440 - dif), aviso: r.aviso, paradas: ps });
+    itens.push({ o, parada: cand.p, dist: cand.dist, dif, abs: Math.min(dif, 1440 - dif), aviso: r.aviso, paradas: ps,
+      pertoP: cand.maisPerto && cand.maisPerto.p !== cand.p ? cand.maisPerto : null, escolhida: !!cand.escolhida });
   }
   const dentro = itens.filter((i) => i.dif <= janela).sort((a, b) => a.dif - b.dif || a.dist - b.dist);
   if (dentro.length) return { modo: 'ok', itens: dentro.slice(0, 8), total: dentro.length, maisPerto };
@@ -287,11 +304,21 @@ export function onibusQuePassam(dados, lugar, maxKm = MAX_KM_MINHA_PARADA) {
 // Copia os dados colocando "Minha parada" como mais um ponto na rota de cada ônibus que passa perto dela.
 // Assim busca, mapa, avisos e favoritos funcionam com ela sem mudar o resto do app.
 export function comMinhaParada(dados, minha, maxKm = MAX_KM_MINHA_PARADA) {
+  return comMinhasParadas(dados, minha ? [minha] : [], maxKm);
+}
+// Várias paradas próprias; uma com "chave" vale só para aquele ônibus (chaveDe(o) === chave).
+export function comMinhasParadas(dados, lista, maxKm = MAX_KM_MINHA_PARADA, chaveDe = null) {
+  let atual = dados;
+  for (const m of lista || []) if (m) atual = umaParada(atual, dados, m, maxKm, chaveDe);
+  return atual;
+}
+function umaParada(dados, original, minha, maxKm, chaveDe) {
   if (!minha || !dados) return dados;
   const nome = minha.nome;
   const novo = { ...dados, pontos: { ...dados.pontos, [nome]: { lat: minha.lat, lng: minha.lng, cidade: 'Minha parada', minha: true } } };
   novo.onibus = dados.onibus.map((o) => {
     if (o.porta || !o.paradas.length || o.paradas.includes(nome)) return o;
+    if (minha.chave && chaveDe && chaveDe(o) !== minha.chave) return o;
     const r = lugarNaRota(o, dados, minha);
     if (!r || r.km > maxKm) return o;
     // seq: Ida = [p0..pn, MBRF]; Volta = [MBRF, p0..pn]. Inserir entre seq[i] e seq[i+1].
@@ -313,3 +340,21 @@ export function onibusDoTurno(lista, turno) {
     .map((x) => ({ x, d: dif(paraMin(x.o.saida), s) })).filter((y) => y.d <= 120).sort((a, b) => a.d - b.d);
   return { ida: idas[0] ? idas[0].x : null, volta: voltas[0] ? voltas[0].x : null };
 }
+
+// ---------------------------------------------------------------- "Chegou": horário real
+// Mediana dos minutos (robusta a um registro errado), sem os que ficam a mais de 30 min dela. null com menos de 3.
+export function horarioReal(minutos, minimo = 3) {
+  const v = (minutos || []).filter((m) => Number.isFinite(m));
+  if (v.length < minimo) return { n: v.length, mediana: null };
+  const med = (a) => { const s = [...a].sort((x, y) => x - y); const k = s.length; return k % 2 ? s[(k - 1) / 2] : (s[k / 2 - 1] + s[k / 2]) / 2; };
+  const m0 = med(v);
+  const bons = v.filter((m) => Math.abs(m - m0) <= 30);
+  if (bons.length < minimo) return { n: v.length, mediana: null };
+  return { n: bons.length, mediana: Math.round(med(bons)), min: Math.min(...bons), max: Math.max(...bons), fora: v.length - bons.length };
+}
+
+// Código de acesso: 8 letras/números sem os que confundem (0/O, 1/I/L).
+export const LETRAS_CODIGO = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+export const normalizarCodigo = (t) => String(t || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+export const codigoValido = (t) => { const c = normalizarCodigo(t); return c.length === 8 && [...c].every((x) => LETRAS_CODIGO.includes(x)); };
+export const mostrarCodigo = (c) => c.slice(0, 4) + '-' + c.slice(4);

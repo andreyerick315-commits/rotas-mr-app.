@@ -107,3 +107,53 @@ test('proximasVezes com turno pula a folga', () => {
   assert.equal(com.length, 4);
   assert.ok(com.every((x) => x.getDay() !== 2));
 });
+
+test('ida: prefere o último ponto da rota se for até 400 m mais longe', () => {
+  const ps = [
+    { nome: 'A', lat: -8.1000, lng: -35.3000 },
+    { nome: 'B', lat: -8.1000, lng: -35.2970 }, // mais perto do lugar
+    { nome: 'C', lat: -8.1000, lng: -35.2940 }, // ~250 m mais longe que B
+    { nome: 'D', lat: -8.1000, lng: -35.2800 }, // muito longe
+    { nome: 'MBRF', lat: -8.09, lng: -35.25, brf: true },
+  ];
+  const lugar = { lat: -8.1010, lng: -35.2972 };
+  const r = L.escolherPonto(ps, lugar, 'Ida');
+  assert.equal(r.p.nome, 'C');
+  assert.equal(r.maisPerto.p.nome, 'B');
+  const v = L.escolherPonto([ps[4], ...ps.slice(0, 4)], lugar, 'Volta');
+  assert.equal(v.p.nome, 'A'); // volta: o primeiro ponto dentro da folga (A: 0,43 km; B, o mais perto: 0,15 km)
+});
+
+test('buscar respeita o ponto escolhido para o ônibus', () => {
+  const o = dados.onibus.find((x) => x.id === 'I15');
+  const lugar = dados.pontos['Alto José Leal'];
+  const sem = L.buscar({ dados, sentido: 'Ida', lugar, data: new Date(2026, 11, 16), horaMin: 440, janela: 120, maxKm: 1.5 });
+  const it = sem.itens.find((x) => x.o === o);
+  assert.ok(it);
+  const com = L.buscar({ dados, sentido: 'Ida', lugar, data: new Date(2026, 11, 16), horaMin: 440, janela: 120, maxKm: 1.5, preferida: (x) => (x === o ? 'Bela Vista' : null) });
+  assert.equal(com.itens.find((x) => x.o === o).parada.nome, 'Bela Vista');
+});
+
+test('parada própria com chave só entra naquele ônibus', () => {
+  const o = dados.onibus.find((x) => x.id === 'I15');
+  const ps = L.paradasComHora(o, dados);
+  const m = { nome: '★ Só 06:20', lat: (ps[2].lat + ps[3].lat) / 2, lng: (ps[2].lng + ps[3].lng) / 2, chave: 'I15' };
+  const nd = L.comMinhasParadas(dados, [m], 0.3, (x) => x.id);
+  const com = nd.onibus.filter((x) => x.paradas.includes('★ Só 06:20')).map((x) => x.id);
+  assert.deepEqual(com, ['I15']);
+});
+
+test('horário real: mediana sem o registro fora do padrão', () => {
+  assert.equal(L.horarioReal([400, 401]).mediana, null);
+  const r = L.horarioReal([409, 410, 408, 411, 470]);
+  assert.equal(r.mediana, 410); // mediana de 408,409,410,411 = 409,5 → 410
+  assert.equal(r.n, 4);
+  assert.equal(r.fora, 1);
+});
+
+test('códigos de acesso', () => {
+  assert.equal(L.normalizarCodigo('k7p4-qx9m'), 'K7P4QX9M');
+  assert.equal(L.codigoValido('K7P4-QX9M'), true);
+  assert.equal(L.codigoValido('K7P4-QX0M'), false); // 0 não existe no alfabeto
+  assert.equal(L.mostrarCodigo('K7P4QX9M'), 'K7P4-QX9M');
+});

@@ -25,6 +25,7 @@ const S = {
   cfg: { aviso: 20, maxKm: 1.5, janela: 90 }, favs: [], lembretes: [], sel: null, resultado: null,
   mapa: null, mapaPronto: false, mapaOnline: false, mapaFalhou: false, marcadores: [], exato: 'granted', versaoApp: '',
   dadosBase: null, minha: null, escolhendo: false, folgasEdit: null,
+  paradaOnibus: {}, paradasProprias: [], escolhendoChave: null, acesso: false, admin: false, regs: {}, codigos: null, codigoNovo: null, ultimaChegada: {},
   nome: '', vou: [], sinais: [], sinalOn: false, sinalErro: false, contagem: {}, ultimoSinal: 0, vistos: new Set(), pararOuvir: null,
 };
 
@@ -92,7 +93,8 @@ async function carregarDados() {
   aplicarMinha();
 }
 // S.dados = horários + Minha parada encaixada nas rotas que passam perto dela (L.comMinhaParada).
-function aplicarMinha() { S.dados = S.dadosBase ? L.comMinhaParada(S.dadosBase, S.minha) : null; }
+function aplicarMinha() { S.dados = S.dadosBase ? L.comMinhasParadas(S.dadosBase, [S.minha, ...S.paradasProprias], L.MAX_KM_MINHA_PARADA, chaveOnibus) : null; }
+const preferida = (o) => S.paradaOnibus[chaveOnibus(o)] || null;
 async function atualizarDados(manual = false) {
   try {
     let novo;
@@ -210,6 +212,19 @@ function bannerDia() {
   return `<div class="faixa facultativo"><b>${esc(f.nome)}</b> é ponto facultativo. A MR pode mudar os horários: confirme.</div>`;
 }
 
+// Explica quando o ponto sugerido não é o mais perto (ida: o ônibus passa mais tarde nele).
+function dicaPonto(it, longo = false) {
+  const q = it.pertoP, p = it.parada;
+  if (!q || !p || it.escolhida || p.min == null || q.p.min == null) return '';
+  const ida = it.o.sentido === 'Ida';
+  const ganho = Math.round(ida ? p.min - q.p.min : q.p.min - p.min);
+  if (ganho <= 0) return '';
+  const m = (x) => (x < 1 ? `${Math.round(x * 100) * 10} m` : `${String(Math.round(x * 10) / 10).replace('.', ',')} km`);
+  if (!longo) return `<div class="porque">💡 ${ida ? `Passa aqui ${ganho} min depois do ${esc(q.p.nome)}` : `Desce ${ganho} min antes que no ${esc(q.p.nome)}`}</div>`;
+  return `<div class="porque">💡 <b>Por que este ponto?</b> ${esc(q.p.nome)} fica mais perto (${m(q.dist)}), mas ${ida
+    ? `o ônibus passa lá ~${L.hhmm(q.p.min)} e ainda dá a volta. Em ${esc(p.nome)} (${m(it.dist)}) ele passa ~${L.hhmm(p.min)}: você sai de casa <b>${ganho} min depois</b>.`
+    : `ele chega lá ~${L.hhmm(q.p.min)}. Em ${esc(p.nome)} (${m(it.dist)}) você desce ~${L.hhmm(p.min)}: <b>${ganho} min antes</b>.`}</div>`;
+}
 function cartao(it, i) {
   const o = it.o, ida = o.sentido === 'Ida', p = it.parada;
   const fav = S.favs.some((f) => f.chave === chaveOnibus(o) && f.parada === (p ? p.nome : null));
@@ -222,7 +237,7 @@ function cartao(it, i) {
     <div class="t"><b>${o.saida}</b><span class="tag">${chip}</span></div>
     <div class="l1">${lin1}</div>
     <div class="l2">${p ? esc(L.distTexto(it.dist)) + ' · ' : ''}${L.diasTexto(o)} · ${esc(o.regiao)}</div>
-    <div class="rel">${esc(L.relacaoTexto(it, o.sentido))}</div>${avisos}
+    <div class="rel">${esc(L.relacaoTexto(it, o.sentido))}</div>${dicaPonto(it)}${avisos}
     <div class="acoes">
       <button data-acao="fav" data-i="${i}" class="${fav ? 'on' : ''}">${icone('estrela')}${fav ? 'Salvo' : 'Salvar'}</button>
       <button data-acao="avisar" data-i="${i}">${icone('sino')}Avisar</button>
@@ -243,7 +258,7 @@ function renderResultado() {
   }
   // Na Minha parada: só os ônibus que passam nela (ou num ponto colado nela).
   const maxKm = S.origem === 'minha' && S.minha ? Math.min(S.cfg.maxKm, 0.35) : S.cfg.maxKm;
-  const r = L.buscar({ dados: S.dados, sentido: S.sentido, lugar, data: S.data, horaMin: S.horaMin, janela: S.cfg.janela, maxKm });
+  const r = L.buscar({ dados: S.dados, sentido: S.sentido, lugar, data: S.data, horaMin: S.horaMin, janela: S.cfg.janela, maxKm, preferida });
   S.resultado = r;
   const ida = S.sentido === 'Ida';
   let resumo;
@@ -394,7 +409,9 @@ function renderMapa() {
         ${vIda && parada ? `<button class="btn claro" data-acao="ape">${icone('ape')}Ir a pé até o ponto</button>` : ''}
         <button class="btn ouro" data-acao="rota-google">${icone('rota')}Rota no Google Maps</button>
       </div>
+      ${blocoPonto(sel, lugar)}
       ${blocoSinal(sel)}
+      ${blocoReal(sel)}
       ${outros.length ? `<h3>Outros horários</h3>${outros.map((it) => `<button class="linha-hor" data-acao="trocar" data-i="${S.resultado.itens.indexOf(it)}"><span>${it.o.sentido === 'Ida' ? `Passa <b>~${it.parada && it.parada.min != null ? L.hhmm(it.parada.min) : it.o.saida}</b> no ${esc(it.parada ? it.parada.nome : 'seu ponto')}` : `Sai <b>${it.o.saida}</b> · desce no ${esc(it.parada ? it.parada.nome : 'porta a porta')}`}</span><small>${it.o.sentido === 'Ida' ? `chega ${it.o.chegada}` : it.o.chegada ? `fim ${it.o.chegada}` : ''}</small></button>`).join('')}` : ''}
       <p class="mini">A linha vermelha liga os pontos na ordem da rota; o caminho exato pelas ruas está no Google Maps. Horário no ponto é estimado.</p>`;
   }
@@ -402,15 +419,55 @@ function renderMapa() {
   desenharRota();
 }
 
+// "Onde eu pego ESTE ônibus": pontos dele perto de você + marcar no mapa. Fica salvo só para esse ônibus.
+function blocoPonto(sel, lugar) {
+  if (!sel.parada && sel.o.porta) return '';
+  const chave = chaveOnibus(sel.o);
+  const ida = sel.o.sentido === 'Ida';
+  const ps = sel.paradas.filter((p) => !p.brf);
+  const auto = lugar ? L.escolherPonto(sel.paradas, lugar, sel.o.sentido) : null;
+  const it = auto && sel.parada ? { o: sel.o, parada: sel.parada, dist: L.km(lugar, sel.parada) * L.FATOR_RUA, pertoP: auto.maisPerto.p !== sel.parada ? auto.maisPerto : null, escolhida: !!S.paradaOnibus[chave] } : null;
+  const perto = lugar ? ps.filter((p) => L.km(lugar, p) * L.FATOR_RUA <= Math.max(2, S.cfg.maxKm) || (sel.parada && p.nome === sel.parada.nome)) : ps;
+  const lista = (perto.length ? perto : ps).slice(0, 9);
+  const chips = lista.map((p) => {
+    const on = sel.parada && p.nome === sel.parada.nome;
+    const sug = auto && auto.p.nome === p.nome;
+    return `<button class="${on ? 'on' : ''}" data-acao="ponto-onibus" data-nome="${esc(p.nome)}">${esc(p.nome)}${sug ? ' · sugerido' : ''}${p.min != null ? ` <small>~${L.hhmm(p.min)}</small>` : ''}</button>`;
+  }).join('');
+  return `${it ? dicaPonto(it, true) : ''}
+    <h3>Onde eu ${ida ? 'pego' : 'desço d'}${ida ? ' ' : ''}este ônibus</h3>
+    <div class="ped">${chips}<button data-acao="ponto-mapa">${icone('pin')}Marcar no mapa</button></div>
+    <p class="mini">${S.paradaOnibus[chave] ? `Escolhido por você, só para o ônibus das ${sel.o.saida}. <button class="link" data-acao="ponto-auto">Voltar ao sugerido</button>` : `Fica salvo só para o ônibus das ${sel.o.saida}. Os outros continuam com o ponto deles.`}</p>`;
+}
+async function escolherPontoOnibus(nome) {
+  const sel = itemSelecionado(); if (!sel) return;
+  const chave = chaveOnibus(sel.o);
+  const antigo = S.paradaOnibus[chave];
+  if (nome) S.paradaOnibus[chave] = nome; else delete S.paradaOnibus[chave];
+  // a parada própria deste ônibus que deixou de ser usada sai da lista
+  if (antigo && antigo !== nome && S.paradasProprias.some((m) => m.nome === antigo)) {
+    S.paradasProprias = S.paradasProprias.filter((m) => m.nome !== antigo);
+    aplicarMinha();
+  }
+  await pref.set('paradaOnibus', S.paradaOnibus); await pref.set('paradasProprias', S.paradasProprias);
+  renderResultado();
+  const it = S.resultado && S.resultado.itens.find((x) => chaveOnibus(x.o) === chave);
+  S.sel = { ...S.sel, parada: nome || (it && it.parada ? it.parada.nome : S.sel.parada) };
+  renderMapa();
+  toast(nome ? `Ônibus das ${sel.o.saida}: ${sel.o.sentido === 'Ida' ? 'pegar' : 'descer'} em ${nome}.` : 'Voltou para o ponto sugerido.');
+}
+
 // ---------------------------------------------------------------- Minha parada
 function centroEscolha() {
   if (S.mapa && S.mapaPronto) { const c = S.mapa.getCenter(); return { lat: c.lat, lng: c.lng }; }
   return S.mpLugar || S.minha || S.gps || null;
 }
-function abrirEscolha() {
+function abrirEscolha(chave = null) {
   S.escolhendo = true;
-  S.mpNome = S.minha ? nomeMinha() : (S.mpNome || '');
-  S.mpLugar = S.minha || S.gps || null;
+  S.escolhendoChave = chave;
+  const propria = chave ? S.paradasProprias.find((m) => m.chave === chave) : null;
+  S.mpNome = chave ? (propria ? propria.nome.slice(PREFIXO_MINHA.length) : '') : S.minha ? nomeMinha() : (S.mpNome || '');
+  S.mpLugar = (chave ? propria : S.minha) || S.gps || null;
   fecharAjustes();
   irPara('mapa');
   garantirMapa().then(() => {
@@ -419,10 +476,11 @@ function abrirEscolha() {
     if (S.mapaPronto) ir(); else S.mapa.once('load', ir);
   });
 }
-function sairEscolha() { S.escolhendo = false; document.body.classList.remove('escolhendo'); soltarMapa(); renderMapa(); }
+function sairEscolha() { S.escolhendo = false; S.escolhendoChave = null; document.body.classList.remove('escolhendo'); soltarMapa(); renderMapa(); }
 function soltarMapa() { folgaMapa = -1; if (S.mapa && S.mapaPronto) S.mapa.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); }
 function renderFolhaEscolha() {
   if (!S.escolhendo) return;
+  if (S.escolhendoChave) { renderFolhaEscolhaOnibus(); return; }
   const f = $('folha');
   const c = centroEscolha();
   const lista = c ? L.onibusQuePassam(S.dadosBase, c) : [];
@@ -454,6 +512,53 @@ function renderFolhaEscolha() {
     ${!S.turno ? '<p class="mini">Salve seu turno em Ajustes para o app escolher sozinho o ônibus certo.</p>' : ''}
     <p class="mini">A hora é estimada pela distância entre os pontos, e a rota é a linha reta entre eles (como no mapa). Confira no primeiro dia.</p>`;
   ajustarMira();
+}
+// Parada própria de UM ônibus.
+function onibusBase(chave) { return S.dadosBase.onibus.find((o) => chaveOnibus(o) === chave) || null; }
+function renderFolhaEscolhaOnibus() {
+  const f = $('folha');
+  const o = onibusBase(S.escolhendoChave);
+  const c = centroEscolha();
+  const r = o && c ? L.lugarNaRota(o, S.dadosBase, c) : null;
+  const ok = r && r.km <= L.MAX_KM_MINHA_PARADA;
+  const nomeP = (p) => (p.brf ? 'MBRF' : p.nome);
+  const info = !o ? '<div class="vazio">Ônibus não encontrado.</div>'
+    : !c ? '<div class="vazio">Não consegui o mapa nem sua localização.</div>'
+    : ok ? `<div class="det on"><span class="h">~${r.min != null ? L.hhmm(r.min) : '--'}</span><div>${o.sentido === 'Ida' ? 'Passa aqui' : 'Chega aqui'} · a ${Math.round(r.km * 1000)} m da rota<br><small class="mini">entre ${esc(nomeP(r.a))} e ${esc(nomeP(r.b))}</small></div></div>`
+    : `<div class="faixa facultativo">O ônibus das ${o.saida} não passa a até ${Math.round(L.MAX_KM_MINHA_PARADA * 1000)} m daqui${r ? ` (está a ${Math.round(r.km * 1000)} m)` : ''}. Arraste para perto da linha vermelha.</div>`;
+  f.innerHTML = `<div class="alca"></div>
+    <h3 style="margin-top:0">Onde eu ${o && o.sentido === 'Volta' ? 'desço do' : 'pego o'} ônibus das ${o ? o.saida : ''}</h3>
+    <label class="mp-nome">Nome do lugar<input id="mp-nome" maxlength="30" value="${esc(S.mpNome || '')}" placeholder="Ex.: Esquina da padaria"></label>
+    <button class="btn claro" data-acao="mp-aqui">${icone('alvo')}Usar onde estou agora</button>
+    ${info}
+    <div class="botoes"><button class="btn vermelho" data-acao="mp-salvar" ${ok ? '' : 'disabled'}>Salvar para este ônibus</button></div>
+    <div class="botoes"><button class="btn claro" data-acao="mp-cancelar">Cancelar</button></div>
+    <p class="mini">Vale só para este ônibus. A hora é estimada pela distância entre os pontos.</p>`;
+  ajustarMira();
+}
+async function salvarParadaOnibus() {
+  const chave = S.escolhendoChave;
+  const o = onibusBase(chave);
+  const c = centroEscolha();
+  const r = o && c ? L.lugarNaRota(o, S.dadosBase, c) : null;
+  if (!r || r.km > L.MAX_KM_MINHA_PARADA) { toast('O ônibus não passa aqui. Arraste para perto da rota.'); return; }
+  const txt = (($('mp-nome') && $('mp-nome').value) || '').trim().replace(/\s+/g, ' ').slice(0, 30) || `Meu ponto das ${o.saida}`;
+  let nome = PREFIXO_MINHA + txt;
+  const velha = S.paradasProprias.find((m) => m.chave === chave);
+  const ocupado = (n) => (S.minha && S.minha.nome === n) || S.paradasProprias.some((m) => m.nome === n && m.chave !== chave);
+  for (let k = 2; ocupado(nome); k++) nome = `${PREFIXO_MINHA}${txt} (${k})`;
+  S.paradasProprias = S.paradasProprias.filter((m) => m.chave !== chave)
+    .concat({ nome, chave, lat: Math.round(c.lat * 1e6) / 1e6, lng: Math.round(c.lng * 1e6) / 1e6 });
+  S.paradaOnibus[chave] = nome;
+  aplicarMinha();
+  if (velha && velha.nome !== nome) trocarNomeParada(velha.nome, nome);
+  await pref.set('paradasProprias', S.paradasProprias); await pref.set('paradaOnibus', S.paradaOnibus);
+  await pref.set('favs', S.favs); await pref.set('lembretes', S.lembretes);
+  S.escolhendo = false; S.escolhendoChave = null; document.body.classList.remove('escolhendo'); soltarMapa();
+  S.sel = { ...(S.sel || { data: S.data }), chave, parada: nome };
+  await reagendarTudo();
+  renderResultado(); renderMapa();
+  toast(`Ônibus das ${o.saida}: ${o.sentido === 'Ida' ? 'pegar' : 'descer'} em ${txt} (~${L.hhmm(r.min)}).`);
 }
 // O pino fica no meio da parte do mapa que a folha não cobre; o centro do mapa acompanha (padding).
 let folgaMapa = -1;
@@ -547,9 +652,11 @@ function blocoSinal(sel) {
   const rodando = onibusRodandoAgora(sel.o);
   return `<h3>Sinal de chegada</h3>
     <label class="troca vou"><input type="checkbox" data-acao="vou" ${vou ? 'checked' : ''}><span><b>Vou pegar este ônibus</b><br><small>Recebo os sinais de chegada dele${typeof cont === 'number' ? ` · ${cont} ${cont === 1 ? 'colega marcou' : 'colegas marcaram'}` : ''}</small></span></label>
-    ${rodando ? `<button class="btn sinal" data-acao="sinalizar">📣 Sinalizar chegada aqui</button>
-      <p class="mini">Toque quando estiver dentro do ônibus. Avisa quem marcou "Vou pegar" onde ele está agora. Usa sua localização só neste toque${S.nome ? '' : '; você aparece como "um colega" (seu nome fica em Ajustes)'}.</p>`
-      : '<p class="mini">O botão "Sinalizar chegada" aparece no horário em que este ônibus está rodando.</p>'}
+    ${rodando ? `<button class="btn chegou" data-acao="chegou">🚌 Chegou! (estou no ponto)</button>
+      <p class="mini">Toque quando o ônibus parar no seu ponto${sel.parada ? ` (${esc(sel.parada.nome)})` : ''}. Grava a hora e avisa quem marcou "Vou pegar". Só vale perto do ponto.</p>
+      <button class="btn sinal" data-acao="sinalizar">📣 Sinalizar onde ele está</button>
+      <p class="mini">De dentro do ônibus, em qualquer ponto do caminho. Usa sua localização só neste toque${S.nome ? '' : '; você aparece como "um colega" (seu nome fica em Ajustes)'}.</p>`
+      : '<p class="mini">Os botões "Chegou!" e "Sinalizar" aparecem no horário em que este ônibus está rodando.</p>'}
     ${sinais.length ? `<div class="feed"><b>Sinais de hoje</b>${sinais.slice(0, 6).map((x) => `<div>${hhmmDe(x.quando)} · ${esc(x.ponto)} — ${esc(x.uid === S.meuUid ? 'você' : x.nome || 'um colega')}</div>`).join('')}</div>` : ''}
     ${S.sinalErro ? '<p class="mini">Não consegui falar com o servidor dos sinais agora (sem internet?).</p>' : ''}
     <p class="mini">Os sinais chegam com o Rotas Mr aberto ou em segundo plano. Com o app fechado, ainda não chegam.</p>`;
@@ -609,6 +716,57 @@ async function sinalizar() {
     toast(`Sinal enviado: ônibus das ${sel.o.saida} ${ponto}.`);
     reouvir();
   } catch { toast('Não consegui enviar o sinal. Confira a internet e tente de novo.'); }
+}
+// "Chegou!": o ônibus parou no meu ponto. Grava a hora (para a mediana) e avisa quem vai pegar.
+async function chegou() {
+  const sel = itemSelecionado(); if (!sel) return;
+  if (!sel.parada) { toast('Escolha primeiro em qual ponto você pega este ônibus.'); return; }
+  const chave = chaveOnibus(sel.o), dia = hojeChave();
+  if (S.ultimaChegada[chave] === dia) { toast('Você já marcou a chegada deste ônibus hoje.'); return; }
+  toast('Pegando sua localização…');
+  const g = await pegarGPS(true);
+  if (!g) { toast('Sem localização, não dá para marcar. Ligue o GPS.'); return; }
+  if ((g.prec || 0) > 200) { toast(`GPS impreciso agora (±${Math.round(g.prec)} m). Tente de novo em alguns segundos.`); return; }
+  const d = L.km(g, sel.parada);
+  if (d > 0.25) { toast(`Você está a ${L.distTexto(d).split(' ·')[0]} do ponto ${sel.parada.nome}. O "Chegou" só vale no ponto.`); return; }
+  const agora = new Date();
+  const nomeP = sel.parada.nome;
+  try {
+    await Sinal.registrarChegada({ chave, ponto: nomeP, dia, minuto: agora.getHours() * 60 + agora.getMinutes() });
+    await Sinal.enviar({ chave, dia, ponto: `chegou em ${nomeP}`, lat: g.lat, lng: g.lng, nome: S.nome }).catch(() => {});
+    S.ultimaChegada[chave] = dia; await pref.set('ultimaChegada', S.ultimaChegada);
+    delete S.regs[chave];
+    toast(`Registrado: chegou em ${nomeP} às ${hhmmDe(agora)}. Obrigado!`);
+    reouvir(); renderMapa();
+  } catch { toast('Não consegui registrar. Confira a internet e tente de novo.'); }
+}
+// Horário real (mediana dos "Chegou" dos últimos 30 dias) por ponto deste ônibus.
+function blocoReal(sel) {
+  if (!Sinal.ATIVO || !sel) return '';
+  const chave = chaveOnibus(sel.o);
+  const c = S.regs[chave];
+  if (!c || Date.now() - c.quando > 10 * 60000) {
+    if (!c || !c.carregando) {
+      S.regs[chave] = { ...(c || {}), carregando: true, quando: c ? c.quando : 0 };
+      Sinal.registros(chave, L.chaveDia(L.maisDias(new Date(), -30)))
+        .then((lista) => { S.regs[chave] = { lista, quando: Date.now() }; if (S.aba === 'mapa' && !S.escolhendo) renderMapa(); })
+        .catch(() => { S.regs[chave] = { lista: c && c.lista, quando: Date.now(), erro: true }; });
+    }
+    if (!c || !c.lista) return '<h3>Quando ele chega de verdade</h3><p class="mini">Carregando os registros dos colegas…</p>';
+  }
+  const lista = c.lista || [];
+  const porPonto = new Map();
+  for (const r of lista) { if (!porPonto.has(r.ponto)) porPonto.set(r.ponto, []); porPonto.get(r.ponto).push(r.minuto); }
+  const linhas = sel.paradas.filter((p) => porPonto.has(p.nome)).map((p) => {
+    const h = L.horarioReal(porPonto.get(p.nome));
+    const meu = sel.parada && p.nome === sel.parada.nome;
+    return `<div class="media ${meu ? 'meu' : ''}"><div><b class="n">${h.mediana != null ? L.hhmm(h.mediana) : '—'}</b><br><small>${h.mediana != null ? 'mediana' : ''}</small></div>
+      <div style="flex:1">em <b>${esc(p.nome)}</b> · ${h.n} ${h.n === 1 ? 'registro' : 'registros'}<br><small class="mini">${h.mediana != null
+        ? `Varia de ${L.hhmm(h.min)} a ${L.hhmm(h.max)}.${p.min != null ? ` A planilha estima ~${L.hhmm(p.min)}.` : ''}${h.fora ? ` ${h.fora} fora do padrão ignorado(s).` : ''}`
+        : 'Mostra o horário a partir de 3 registros.'}</small></div></div>`;
+  }).join('');
+  return `<h3>Quando ele chega de verdade</h3>${linhas || '<p class="mini">Ainda sem registros. Quando o ônibus parar no seu ponto, toque em <b>Chegou!</b>: com 3 registros o app mostra o horário real.</p>'}
+    <p class="mini">Últimos 30 dias, pelo "Chegou!" dos colegas.</p>`;
 }
 async function alternarVou(chave, ligar) {
   S.vou = ligar ? [...new Set([...S.vou, chave])] : S.vou.filter((k) => k !== chave);
@@ -797,8 +955,105 @@ function renderFavoritos() {
     ${lista || '<div class="vazio">Toque em <b>Salvar</b> num ônibus do Início para ele aparecer aqui.</div>'}`;
 }
 
+// ---------------------------------------------------------------- Código de acesso (portão) e administração
+function mostrarPortao(msg = '') {
+  const el = $('portao');
+  el.hidden = false;
+  el.innerHTML = `<div class="gate" role="dialog" aria-label="Código de acesso">
+    <img src="img/logo.png" class="logo" alt="MR Transportes">
+    <h2>Bem-vindo ao Rotas Mr</h2>
+    <p>Digite o código de acesso que você recebeu.</p>
+    <input id="cod-entrada" class="codigo" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX" inputmode="text">
+    <button class="btn ouro" data-acao="portao-entrar">Entrar</button>
+    <div id="portao-msg" class="gate-msg" role="alert">${esc(msg)}</div>
+    <small>Cada código funciona uma vez só. Não tem código? Peça a quem te mandou o app.<br>Precisa de internet só nesta primeira vez.</small>
+    <div class="gate-id">ID deste aparelho:<br><button class="link claro" data-acao="portao-copiar" id="portao-id">carregando…</button><br>
+      <button class="link claro" data-acao="portao-admin">Já sou administrador, verificar</button></div>
+  </div>`;
+  Sinal.iniciar().then((uid) => { S.meuUid = uid; $('portao-id').textContent = uid || '—'; })
+    .catch(() => { $('portao-id').textContent = 'sem internet'; });
+}
+function esconderPortao() { $('portao').hidden = true; $('portao').innerHTML = ''; }
+const msgPortao = (t) => { const m = $('portao-msg'); if (m) m.textContent = t; };
+async function liberar(admin) {
+  S.acesso = true; S.admin = !!admin;
+  await pref.set('acesso', true);
+  esconderPortao();
+  toast(admin ? 'Modo administrador: os códigos ficam em Ajustes.' : 'Pronto! Bem-vindo ao Rotas Mr.');
+  reouvir();
+}
+async function entrarComCodigo() {
+  const cod = L.normalizarCodigo($('cod-entrada').value);
+  if (!L.codigoValido(cod)) { msgPortao('O código tem 8 letras e números, como K7P4-QX9M.'); return; }
+  msgPortao('Conferindo…');
+  try {
+    const r = await Sinal.usarCodigo(cod);
+    if (r === 'ok') { await liberar(false); return; }
+    msgPortao(r === 'usado' ? 'Esse código já foi usado. Peça um novo.' : 'Código não encontrado. Confira as letras.');
+  } catch (e) {
+    msgPortao(e && e.code === 'permission-denied' ? 'Esse código não vale mais. Peça um novo.' : 'Sem internet ou o servidor não respondeu. Tente de novo.');
+  }
+}
+async function verificarAdmin() {
+  msgPortao('Conferindo…');
+  try {
+    if (await Sinal.souAdmin()) { await liberar(true); return; }
+    msgPortao('Este aparelho ainda não é administrador. Confira o ID na coleção "admins" do Firebase.');
+  } catch { msgPortao('Sem internet ou o servidor não respondeu. Tente de novo.'); }
+}
+function copiarId() {
+  const t = S.meuUid || '';
+  if (!t) return;
+  (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject())
+    .then(() => toast('ID copiado.'))
+    .catch(() => { const r = document.createRange(); r.selectNodeContents($('portao-id')); const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r); toast('Segure o ID selecionado e toque em Copiar.'); });
+}
+// Com acesso salvo: confere no servidor (sem travar se estiver sem internet).
+async function conferirAcesso() {
+  try {
+    const sit = await Sinal.situacaoAcesso();
+    if (sit === 'sem') { S.acesso = false; S.admin = false; await pref.set('acesso', false); mostrarPortao('O acesso deste aparelho foi retirado. Peça um código novo.'); return; }
+    S.admin = await Sinal.souAdmin();
+    if (!$('ajustes').hidden) abrirAjustes();
+  } catch { /* sem internet: continua liberado */ }
+}
+function gerarAleatorio() {
+  const a = new Uint32Array(8); crypto.getRandomValues(a);
+  return [...a].map((x) => L.LETRAS_CODIGO[x % L.LETRAS_CODIGO.length]).join('');
+}
+const textoCodigo = (c) => `🚌 Rotas Mr: seu código de acesso é ${L.mostrarCodigo(c)} (vale uma vez só).\nBaixe o app (Android): ${LINK_APP}`;
+function blocoCodigos() {
+  if (S.codigos === null) {
+    S.codigos = 'carregando';
+    Sinal.listarCodigos().then((l) => { S.codigos = l; if (!$('ajustes').hidden) abrirAjustes(); })
+      .catch(() => { S.codigos = 'erro'; if (!$('ajustes').hidden) abrirAjustes(); });
+  }
+  const quando = (d) => (d ? `${nomeDia(d)} ${hhmmDe(d)}` : '');
+  const lista = Array.isArray(S.codigos) ? S.codigos.map((c) => `<div class="cod"><code>${L.mostrarCodigo(c.codigo)}</code>${c.usado
+    ? `<span class="st2 usado">usado ${esc(quando(c.usadoEm))}</span>${c.usadoPor ? `<button class="link" data-acao="cod-tirar" data-u="${esc(c.usadoPor)}" data-c="${c.codigo}">tirar acesso</button>` : ''}`
+    : `<span class="st2 livre">livre</span><button class="link" data-acao="cod-apagar" data-c="${c.codigo}">apagar</button>`}</div>`).join('') : '';
+  return `<h3>Códigos de acesso <small class="mini">(só aparece para você)</small></h3>
+    <button class="btn vermelho" data-acao="cod-gerar">＋ Gerar código novo</button>
+    ${S.codigoNovo ? `<div class="novo2">Código novo, ainda não usado:<code>${L.mostrarCodigo(S.codigoNovo)}</code><button class="btn claro" data-acao="cod-zap">${icone('zap')}Mandar no WhatsApp</button></div>` : ''}
+    ${S.codigos === 'carregando' ? '<p class="mini">Carregando os códigos…</p>' : S.codigos === 'erro' ? '<p class="mini">Não consegui carregar os códigos. <button class="link" data-acao="cod-atualizar">Tentar de novo</button></p>' : lista || '<p class="mini">Nenhum código ainda.</p>'}
+    <p class="mini">Cada código libera um aparelho, uma vez só. "Tirar acesso" trava o app daquela pessoa na próxima vez que ele abrir com internet.</p>`;
+}
+async function gerarCodigo() {
+  try { S.codigoNovo = await Sinal.criarCodigo(gerarAleatorio); S.codigos = null; abrirAjustes(); toast(`Código ${L.mostrarCodigo(S.codigoNovo)} criado.`); }
+  catch (e) { toast(e && e.code === 'permission-denied' ? 'Só o administrador pode gerar códigos.' : 'Não consegui gerar o código. Confira a internet.'); }
+}
+async function apagarCod(c) {
+  try { await Sinal.apagarCodigo(c); if (S.codigoNovo === c) S.codigoNovo = null; S.codigos = null; abrirAjustes(); toast('Código apagado.'); }
+  catch { toast('Não consegui apagar o código.'); }
+}
+async function tirarAcessoDe(uid, c) {
+  try { await Sinal.tirarAcesso(uid); S.codigos = null; abrirAjustes(); toast(`Acesso do código ${L.mostrarCodigo(c)} retirado.`); }
+  catch { toast('Não consegui retirar o acesso.'); }
+}
+
 // ---------------------------------------------------------------- Ajustes
 function abrirAjustes() {
+  const rolagem = (() => { const pn = $('ajustes').querySelector('.painel'); return pn && !$('ajustes').hidden ? pn.scrollTop : 0; })();
   const t = S.turno || { entrada: '07:00', saida: '16:48', folgas: [6, 0] };
   if (!S.folgasEdit) S.folgasEdit = [...(L.folgasDoTurno(t) || [])];
   const som = S.cfg.som || { tipo: 'padrao' };
@@ -815,6 +1070,7 @@ function abrirAjustes() {
     <div class="dsem">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<button data-folga="${d}" class="${S.folgasEdit.includes(d) ? 'folga' : ''}" aria-pressed="${S.folgasEdit.includes(d)}">${L.CURTO_DIAS[d]}</button>`).join('')}</div>
     <p class="mini" id="folgas-txt">${textoFolgasEdit()}</p>
     <div class="grade"><button class="btn vermelho" data-acao="salvar-turno">Salvar turno</button>${S.turno ? '<button class="btn claro" data-acao="apagar-turno">Apagar turno</button>' : ''}</div>
+    ${S.admin ? blocoCodigos() : ''}
     <h3>Minha parada</h3>
     <p class="mini">${S.minha ? `Marcada: <b>${esc(nomeMinha())}</b>.` : 'Ainda não marcada.'} Marque o lugar onde você costuma pegar o ônibus, mesmo fora dos pontos da lista.</p>
     <button class="btn claro" data-acao="escolher-parada">${icone('pin')}${S.minha ? 'Mudar minha parada' : 'Marcar minha parada no mapa'}</button>
@@ -837,11 +1093,12 @@ function abrirAjustes() {
     <h3>Compartilhar o app</h3>
     <button class="btn claro" data-acao="zap-app">${icone('zap')}Mandar o Rotas Mr no WhatsApp</button>
     <h3>Sobre</h3>
-    <p class="mini">Rotas Mr ${esc(S.versaoApp)} é um app <b>não oficial</b>, feito por colaboradores para consultar os horários da MR Transportes até a MBRF. Horários da planilha da MR; a hora em cada ponto é estimada. ${esc(S.dados.feriados_fonte || '')}</p>
+    <p class="mini">O Rotas Mr ${esc(S.versaoApp)} é um aplicativo feito para consultar as rotas dos ônibus da MR Transportes até a MBRF. Horários da planilha da MR; a hora em cada ponto é estimada. ${esc(S.dados.feriados_fonte || '')}</p>
     <div class="autor">Criado por <b>Andrey Erick</b></div>
     <p class="mini">Mapa: OpenFreeMap · © OpenMapTiles · dados © colaboradores do OpenStreetMap.</p>
   </div>`;
   $('ajustes').hidden = false;
+  if (rolagem) $('ajustes').querySelector('.painel').scrollTop = rolagem;
 }
 const fecharAjustes = () => { $('ajustes').hidden = true; S.folgasEdit = null; };
 function textoFolgasEdit() {
@@ -966,7 +1223,7 @@ async function aoClicar(ev) {
     case 'ver-mapa': if (it) { selecionar(it); irPara('mapa'); } break;
     case 'zap': if (it) zap(mensagem(it.o, it.parada ? it.parada.nome : null)); break;
     case 'trocar': if (it) { selecionar(it); renderMapa(); reouvir(); } break;
-    case 'escolher-parada': abrirEscolha(); break;
+    case 'escolher-parada': abrirEscolha(null); break;
     case 'mp-aqui': {
       const g = await pegarGPS(true);
       if (!g) { toast('Não consegui sua localização. Ligue o GPS.'); break; }
@@ -974,7 +1231,19 @@ async function aoClicar(ev) {
       if (S.mapa && S.mapaPronto) S.mapa.jumpTo({ center: [g.lng, g.lat], zoom: 17 }); else renderFolhaEscolha();
       break;
     }
-    case 'mp-salvar': await salvarMinhaParada(); break;
+    case 'mp-salvar': if (S.escolhendoChave) await salvarParadaOnibus(); else await salvarMinhaParada(); break;
+    case 'ponto-onibus': await escolherPontoOnibus(b.dataset.nome); break;
+    case 'ponto-auto': await escolherPontoOnibus(null); break;
+    case 'ponto-mapa': { const s2 = itemSelecionado(); if (s2) abrirEscolha(chaveOnibus(s2.o)); break; }
+    case 'chegou': await chegou(); break;
+    case 'portao-entrar': await entrarComCodigo(); break;
+    case 'portao-admin': await verificarAdmin(); break;
+    case 'portao-copiar': copiarId(); break;
+    case 'cod-gerar': await gerarCodigo(); break;
+    case 'cod-zap': if (S.codigoNovo) zap(textoCodigo(S.codigoNovo)); break;
+    case 'cod-apagar': await apagarCod(b.dataset.c); break;
+    case 'cod-tirar': await tirarAcessoDe(b.dataset.u, b.dataset.c); break;
+    case 'cod-atualizar': S.codigos = null; abrirAjustes(); break;
     case 'mp-cancelar': sairEscolha(); break;
     case 'mp-apagar': await apagarMinhaParada(); break;
     case 'vou': break;
@@ -1036,7 +1305,8 @@ function ligarEventos() {
   $('ajustes').addEventListener('click', (ev) => { if (ev.target.id === 'ajustes') fecharAjustes(); });
   if (NATIVO) {
     App.addListener('backButton', () => {
-      if (!$('ajustes').hidden) fecharAjustes();
+      if (!$('portao').hidden) App.exitApp();
+      else if (!$('ajustes').hidden) fecharAjustes();
       else if (S.escolhendo) sairEscolha();
       else if (S.aba !== 'inicio') irPara('inicio');
       else App.exitApp();
@@ -1065,6 +1335,11 @@ async function iniciar() {
     try { const info = await App.getInfo(); S.versaoApp = info.version; } catch { /* ok */ }
   }
   S.minha = await pref.get('minha', null);
+  S.paradasProprias = await pref.get('paradasProprias', []);
+  S.paradaOnibus = await pref.get('paradaOnibus', {});
+  S.ultimaChegada = await pref.get('ultimaChegada', {});
+  S.acesso = await pref.get('acesso', false);
+  if (Sinal.ATIVO && !S.acesso) mostrarPortao();
   await carregarDados();
   if (!S.dados) { $('resultado').innerHTML = '<div class="vazio">Não consegui abrir os horários. Feche e abra o app de novo.</div>'; return; }
   S.casa = await pref.get('casa', null);
@@ -1081,7 +1356,10 @@ async function iniciar() {
   reagendarFavoritos();
   atualizarDados();
   if (Sinal.ATIVO) {
-    Sinal.iniciar().then(() => { reouvir(); if (S.vou.length) Sinal.salvarVou(S.vou).catch(() => {}); }).catch(() => { S.sinalErro = true; });
+    Sinal.iniciar().then(() => {
+      if (!S.acesso) return;
+      conferirAcesso(); reouvir(); if (S.vou.length) Sinal.salvarVou(S.vou).catch(() => {});
+    }).catch(() => { S.sinalErro = true; });
   }
 }
 

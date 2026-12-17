@@ -68,3 +68,78 @@ export async function ouvir(chaves, dia, cb) {
     cb(lista, novos, fb.a.currentUser ? fb.a.currentUser.uid : null);
   }, () => cb(null, [], null));
 }
+
+// ---------------------------------------------------------------- acesso por código
+export async function souAdmin() {
+  const uid = await iniciar(); if (!uid) return false;
+  const { doc, getDoc } = fb.fs;
+  return (await getDoc(doc(fb.db, 'admins', uid))).exists();
+}
+// 'ok' | 'sem' (não tem acesso no servidor). Erro de rede: lança.
+export async function situacaoAcesso() {
+  const uid = await iniciar(); if (!uid) return 'ok';
+  const { doc, getDoc } = fb.fs;
+  if ((await getDoc(doc(fb.db, 'acessos', uid))).exists()) return 'ok';
+  return (await souAdmin()) ? 'ok' : 'sem';
+}
+// Usa o código: 'ok' | 'nao-existe' | 'usado'. Erro de rede: lança.
+export async function usarCodigo(codigo) {
+  const uid = await iniciar();
+  const { doc, getDoc, writeBatch, serverTimestamp } = fb.fs;
+  const ref = doc(fb.db, 'convites', codigo);
+  const c = await getDoc(ref);
+  if (!c.exists()) return 'nao-existe';
+  if (c.data().usado) return c.data().usadoPor === uid ? 'ok' : 'usado';
+  const b = writeBatch(fb.db);
+  b.update(ref, { usado: true, usadoPor: uid, usadoEm: serverTimestamp() });
+  b.set(doc(fb.db, 'acessos', uid), { codigo, em: serverTimestamp() });
+  await b.commit();
+  return 'ok';
+}
+export async function criarCodigo(gerar) {
+  const uid = await iniciar();
+  const { doc, setDoc, serverTimestamp } = fb.fs;
+  for (let i = 0; i < 5; i++) {
+    const codigo = gerar();
+    try {
+      await setDoc(doc(fb.db, 'convites', codigo), { criadoPor: uid, criadoEm: serverTimestamp(), usado: false });
+      return codigo;
+    } catch (e) { if (i === 4) throw e; } // já existia (raríssimo): tenta outro
+  }
+  return null;
+}
+export async function listarCodigos() {
+  if (!(await iniciar())) return [];
+  const { collection, query, orderBy, limit, getDocs } = fb.fs;
+  const r = await getDocs(query(collection(fb.db, 'convites'), orderBy('criadoEm', 'desc'), limit(40)));
+  return r.docs.map((d) => {
+    const x = d.data({ serverTimestamps: 'estimate' });
+    return { codigo: d.id, usado: !!x.usado, usadoPor: x.usadoPor || null, usadoEm: x.usadoEm ? x.usadoEm.toDate() : null, criadoEm: x.criadoEm ? x.criadoEm.toDate() : null };
+  });
+}
+export async function apagarCodigo(codigo) {
+  await iniciar(); const { doc, deleteDoc } = fb.fs;
+  await deleteDoc(doc(fb.db, 'convites', codigo));
+}
+export async function tirarAcesso(uid) {
+  await iniciar(); const { doc, deleteDoc } = fb.fs;
+  await deleteDoc(doc(fb.db, 'acessos', uid));
+}
+
+// ---------------------------------------------------------------- "Chegou"
+const idRegistro = (uid, chave, ponto, dia) => {
+  let h = 7; for (const ch of `${chave}|${ponto}|${dia}`) h = (h * 31 + ch.charCodeAt(0)) | 0;
+  return `${uid}_${dia}_${Math.abs(h).toString(36)}`;
+};
+export async function registrarChegada({ chave, ponto, dia, minuto }) {
+  const uid = await iniciar();
+  const { doc, setDoc, serverTimestamp } = fb.fs;
+  await setDoc(doc(fb.db, 'registros', idRegistro(uid, chave, ponto, dia)), { uid, chave, ponto, dia, minuto, quando: serverTimestamp() });
+}
+// Registros dos últimos "dias" dias desse ônibus: [{ponto, minuto, dia}]
+export async function registros(chave, desdeDia) {
+  if (!(await iniciar())) return [];
+  const { collection, query, where, limit, getDocs } = fb.fs;
+  const r = await getDocs(query(collection(fb.db, 'registros'), where('chave', '==', chave), limit(500)));
+  return r.docs.map((d) => d.data()).filter((x) => x.dia >= desdeDia).map((x) => ({ ponto: x.ponto, minuto: x.minuto, dia: x.dia }));
+}
