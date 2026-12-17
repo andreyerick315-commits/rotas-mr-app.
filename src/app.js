@@ -10,6 +10,7 @@ import * as L from './logica.js';
 import * as Sinal from './sinal.js';
 
 const SomAviso = registerPlugin('SomAviso'); // android/.../SomAvisoPlugin.java
+const AvisoForte = registerPlugin('AvisoForte'); // android/.../AvisoFortePlugin.java (aviso sem som: vibrar e tela cheia)
 const BG = registerPlugin('BackgroundGeolocation'); // @capacitor-community/background-geolocation (localização com a tela desligada)
 
 const URL_DADOS = 'https://raw.githubusercontent.com/andreyerick315-commits/rotas-mr-app./main/data/rotas.json';
@@ -274,7 +275,7 @@ function renderResultado() {
   const el = $('resultado');
   if (!S.dados) return;
   const lugar = lugarAtual();
-  const banner = blocoInstalar() + blocoAtualizacao(true) + blocoFixo() + bannerDia();
+  const banner = blocoInstalar() + blocoAtualizacao(true) + blocoContagem() + blocoFixo() + bannerDia();
   if (!lugar) {
     S.resultado = null;
     el.innerHTML = banner + `<div class="vazio">${S.sentido === 'Volta' && !S.casa ? 'Salve a Minha casa ou use "Onde estou agora" para ver os ônibus de volta.' : 'Assim que o GPS achar você, os ônibus aparecem aqui.'}</div>`;
@@ -869,6 +870,10 @@ async function prepararAvisos() {
   try { const ex = await LocalNotifications.checkExactNotificationSetting(); S.exato = ex.exact_alarm; } catch { /* ok */ }
 }
 async function permissaoAvisos() {
+  if (!NATIVO) { // site: o aviso aparece dentro do app; a notificação do navegador é só um extra
+    try { if (window.Notification && Notification.permission === 'default') Notification.requestPermission(); } catch { /* ok */ }
+    return true;
+  }
   try {
     let p = await LocalNotifications.checkPermissions();
     if (p.display !== 'granted') p = await LocalNotifications.requestPermissions();
@@ -898,6 +903,7 @@ function agendarWeb(lista) {
     clearTimeout(timersWeb.get(n.nid));
     timersWeb.set(n.nid, setTimeout(() => {
       timersWeb.delete(n.nid);
+      if (surdo()) { mostrarAlertaGrande({ chave: n.chave, parada: n.parada, titulo: n.title, texto: n.body }); return; }
       try { if (window.Notification && Notification.permission === 'granted') new Notification(n.title, { body: n.body, icon: 'img/icone-192.png' }); } catch { /* sem notificação */ }
       $('ajustes').innerHTML = `<div class="painel pergunta" role="alertdialog" aria-label="Aviso"><div class="emoji">🔔</div><h2>${esc(n.title)}</h2><p>${esc(n.body)}</p><button class="btn vermelho" data-acao="fechar">Ok</button></div>`;
       $('ajustes').hidden = false;
@@ -905,9 +911,17 @@ function agendarWeb(lista) {
     }, ms));
   }
 }
+const surdo = () => (S.cfg.surdo && S.cfg.surdo.ativo ? S.cfg.surdo : null);
 async function agendar(lista) {
   if (!lista.length) return;
   if (!NATIVO) { agendarWeb(lista); return; }
+  if (surdo()) { // aviso sem som: alarme nativo com vibração forte e tela cheia (e, com o app aberto, a tela piscando)
+    try {
+      await AvisoForte.agendar({ avisos: lista.map((n) => ({ id: n.nid, quando: new Date(n.quando).getTime(), titulo: n.title, texto: n.body, chave: n.chave, parada: n.parada })) });
+      agendarWeb(lista);
+      return;
+    } catch { /* se falhar, cai no aviso normal */ }
+  }
   try {
     await LocalNotifications.schedule({
       notifications: lista.map((n) => ({
@@ -936,6 +950,8 @@ async function avisarUmaVez(sel) {
 async function cancelarIds(ids) {
   if (!ids.length) return;
   try { await LocalNotifications.cancel({ notifications: ids.map((id) => ({ id })) }); } catch { /* ok */ }
+  if (NATIVO) try { await AvisoForte.cancelar({ ids }); } catch { /* ok */ }
+  for (const id of ids) { clearTimeout(timersWeb.get(id)); timersWeb.delete(id); }
 }
 async function reagendarFavoritos() {
   if (!S.dados) return;
@@ -943,6 +959,8 @@ async function reagendarFavoritos() {
     const pend = await LocalNotifications.getPending();
     await cancelarIds(pend.notifications.map((n) => n.id).filter((id) => id >= ID_FAV0));
   } catch { /* ok */ }
+  if (NATIVO) try { await AvisoForte.cancelar({ desde: ID_FAV0 }); } catch { /* ok */ }
+  for (const id of [...timersWeb.keys()]) if (id >= ID_FAV0) { clearTimeout(timersWeb.get(id)); timersWeb.delete(id); }
   const lista = []; let nid = ID_FAV0;
   const agora = new Date();
   for (const f of S.favs.filter((x) => x.avisar)) {
@@ -1643,9 +1661,138 @@ function blocoAtualizacao(curto) {
     <small>Depois de baixar, abra o arquivo e toque em Atualizar. Seus dados continuam.</small></div>`;
 }
 
+// ---------------------------------------------------------------- Acessibilidade: aviso sem som (pessoa surda)
+const ANEL = (cor, frac, txt, sub, tam = 240) => {
+  const r = 100, c = 2 * Math.PI * r;
+  return `<svg class="anel" width="${tam}" height="${tam}" viewBox="0 0 240 240" role="img" aria-label="${esc(txt)} ${esc(sub)}">
+    <circle cx="120" cy="120" r="${r}" stroke="rgba(255,255,255,.22)" stroke-width="20" fill="none"/>
+    <circle cx="120" cy="120" r="${r}" stroke="${cor}" stroke-width="20" fill="none" stroke-linecap="round" stroke-dasharray="${(c * Math.max(0.02, Math.min(1, frac))).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 120 120)"/>
+    <text x="120" y="132" text-anchor="middle" font-weight="900" font-size="68" fill="#fff">${esc(txt)}</text>
+    <text x="120" y="170" text-anchor="middle" font-weight="700" font-size="18" fill="#fff">${esc(sub)}</text></svg>`;
+};
+const corFalta = (m) => (m > 10 ? '#18A957' : m > 2 ? '#F2B705' : '#FF4D4D');
+// Minuto (de hoje) em que o ônibus passa no ponto.
+function horaNoPonto(chave, parada) {
+  const o = acharOnibus(chave); if (!o) return null;
+  const p = parada ? L.paradasComHora(o, S.dados).find((q) => q.nome === parada) : null;
+  const m = p && p.min != null ? p.min : L.paraMin(o.saida);
+  const d = L.soDia(new Date());
+  return { o, p, quando: new Date(d.getTime() + Math.round(m) * 60000) };
+}
+let alertaTimer = null;
+function mostrarAlertaGrande(a) {
+  const el = $('alerta'); if (!el || !a) return;
+  S.alerta = a;
+  const pintar = () => {
+    const h = horaNoPonto(a.chave, a.parada);
+    const falta = h ? Math.max(0, Math.round((h.quando - Date.now()) / 60000)) : null;
+    const ida = h && h.o.sentido === 'Ida';
+    el.innerHTML = `<div class="alerta ${surdo() && surdo().telaCheia === false ? '' : 'pisca'}" role="alertdialog" aria-label="Aviso do ônibus">
+      <div class="alerta-moldura"></div>
+      <div class="alerta-topo">📳 SEU AVISO</div>
+      <div class="alerta-bus">🚌</div>
+      <div class="alerta-tit">${falta == null ? esc(a.titulo || 'SEU ÔNIBUS') : falta <= 0 ? 'SEU ÔNIBUS<br>CHEGANDO' : `SEU ÔNIBUS<br>EM ${falta} MIN`}</div>
+      ${falta != null ? ANEL(corFalta(falta), Math.min(1, falta / 20), String(falta), 'minutos') : ''}
+      <div class="alerta-ponto">${a.parada ? `${ida ? 'Ponto' : 'Desça no'} ${esc(a.parada)}` : esc(a.texto || '')}</div>
+      ${h ? `<div class="alerta-sub">${ida ? 'Ida' : 'Volta'} das ${h.o.saida}${h.p && h.p.min != null ? ` · passa ~${L.hhmm(h.p.min)}` : ''}</div>` : ''}
+      ${h ? linhaVivo(h.o, h.p) : ''}
+      <div class="alerta-bt"><button data-acao="alerta-vi">👍 VI</button><button data-acao="alerta-mapa">🗺 MAPA</button></div>
+    </div>`;
+  };
+  pintar();
+  el.hidden = false;
+  clearInterval(alertaTimer); alertaTimer = setInterval(pintar, 15000);
+  const su = surdo();
+  if (!su || su.vibrar !== false) {
+    if (NATIVO) AvisoForte.vibrar({ padrao: [0, 900, 300, 900, 300, 1800, 800], repetir: true }).catch(() => {});
+    else try { navigator.vibrate && navigator.vibrate([900, 300, 900, 300, 1800]); } catch { /* ok */ }
+    setTimeout(() => { if (NATIVO) AvisoForte.pararVibrar().catch(() => {}); }, 60000); // no máximo 1 minuto
+  }
+}
+function fecharAlerta(irMapa = false) {
+  clearInterval(alertaTimer);
+  if (NATIVO) { AvisoForte.pararVibrar().catch(() => {}); AvisoForte.liberarTela().catch(() => {}); }
+  else try { navigator.vibrate && navigator.vibrate(0); } catch { /* ok */ }
+  const a = S.alerta; S.alerta = null;
+  $('alerta').hidden = true; $('alerta').innerHTML = '';
+  if (irMapa && a && a.chave && acharOnibus(a.chave)) {
+    const o = acharOnibus(a.chave);
+    S.sentido = o.sentido; S.sel = { chave: a.chave, parada: a.parada || null, data: L.soDia(new Date()) };
+    irPara('mapa');
+  }
+}
+async function verAvisoAberto() {
+  if (!NATIVO) return;
+  try { const r = await AvisoForte.avisoAberto(); if (r && r.aviso) mostrarAlertaGrande(r.aviso); } catch { /* ok */ }
+}
+// Contagem regressiva grande no Início (modo sem som), quando o ônibus que importa está a até 20 min.
+function blocoContagem() {
+  const su = surdo(); if (!su || su.contagem === false) return '';
+  let alvo = null;
+  if (S.fixo && S.fixo.dia === hojeChave() && !S.fixo.embarcado) alvo = { chave: S.fixo.chave, parada: S.fixo.parada };
+  if (!alvo) { const p = proximoAlvo(); if (p && L.chaveDia(p.base) === hojeChave()) alvo = { chave: p.chave, parada: p.parada }; }
+  if (!alvo) return '';
+  const h = horaNoPonto(alvo.chave, alvo.parada); if (!h) return '';
+  const falta = Math.round((h.quando - Date.now()) / 60000);
+  if (falta < -2 || falta > 20) return '';
+  const f = Math.max(0, falta);
+  return `<div class="contagem"><small>${h.o.sentido === 'Ida' ? 'IDA' : 'VOLTA'} DAS ${h.o.saida}${alvo.parada ? ` · ${esc(alvo.parada)}` : ''}</small>
+    ${ANEL(corFalta(f), Math.min(1, f / 20), String(f), f <= 0 ? 'CHEGANDO' : 'minutos', 180)}
+    <div class="faixas"><span class="v">+10 min</span><span class="a">10–2 min</span><span class="r">CHEGANDO</span></div>
+    ${linhaVivo(h.o, h.p)}</div>`;
+}
+function blocoAcessibilidade() {
+  const su = S.cfg.surdo || { ativo: false, vibrar: true, telaCheia: true, contagem: true };
+  const ck = (id, on, txt) => `<label class="troca"><input type="checkbox" id="${id}" ${on ? 'checked' : ''} ${su.ativo ? '' : 'disabled'}><span>${txt}</span></label>`;
+  return `<h3>Acessibilidade</h3>
+    <label class="troca forte"><input type="checkbox" id="su-ativo" ${su.ativo ? 'checked' : ''}><span><b>🧏 Aviso sem som: vibrar e piscar</b><br><small>Para quem não escuta o aviso${NATIVO ? '. Troca o som pela vibração forte e pela tela cheia.' : '. No iPhone funciona com o app aberto.'}</small></span></label>
+    ${ck('su-vibrar', su.vibrar !== false, '<b>Vibração forte</b> (longa, diferente das outras)')}
+    ${ck('su-tela', su.telaCheia !== false, `<b>Tela cheia piscando</b>${NATIVO ? ', mesmo com o celular bloqueado' : ''}`)}
+    ${ck('su-contagem', su.contagem !== false, '<b>Contagem regressiva</b> grande quando o ônibus estiver chegando')}
+    ${su.ativo && NATIVO && S.telaCheiaNegada ? '<div class="aviso-texto">⚠️ O Android não deixou o aviso abrir em tela cheia com o celular bloqueado. <button class="link" data-acao="su-permitir">Permitir</button></div>' : ''}
+    ${NATIVO ? '<div class="aviso-texto">💡 <b>Flash da câmera no aviso:</b> no Android, ligue em <b>Configurações → Acessibilidade → Notificação com flash</b> (o nome muda um pouco em cada celular). <button class="link" data-acao="su-acess">Abrir configurações</button></div>' : ''}
+    <button class="btn claro" data-acao="su-testar">▶ Testar o aviso agora</button>`;
+}
+async function mudarSurdo(campo, valor) {
+  const su = { ativo: false, vibrar: true, telaCheia: true, contagem: true, ...(S.cfg.surdo || {}) };
+  su[campo] = valor;
+  S.cfg = { ...S.cfg, surdo: su };
+  await pref.set('cfg', S.cfg);
+  if (campo === 'ativo') {
+    if (valor && NATIVO) { await permissaoAvisos(); try { const r = await AvisoForte.podeTelaCheia(); S.telaCheiaNegada = !r.pode; } catch { /* ok */ } }
+    await reagendarTudo();
+    toast(valor ? 'Aviso sem som ligado: vibração forte e tela piscando.' : 'Aviso sem som desligado.');
+  }
+  abrirAjustes(); renderResultado();
+}
+
+// ---------------------------------------------------------------- O que há de novo (mostra 1x depois de atualizar)
+const NOVIDADES = {
+  id: '2026-12-acessibilidade',
+  itens: [
+    ['🧏', 'Aviso sem som para pessoas surdas', 'Vibração forte, tela cheia piscando e contagem regressiva. Ligue em Ajustes → Acessibilidade.'],
+    ['📲', 'Versão para iPhone', 'Mande o link para os colegas de iPhone: ele vai junto com o código de acesso.'],
+    ['🛠', 'Rotas corrigidas', 'O administrador agora corrige pontos e ônibus, e o mapa pode mostrar o caminho real.'],
+    ['🏠', 'Minha casa no mapa', 'Em Favoritos, marque sua casa arrastando o mapa.'],
+    ['💬', 'Chat do ônibus', 'Para quem marcou "Vou pegar". As mensagens somem quando o ônibus chega.'],
+  ],
+};
+async function verNovidades() {
+  if (!(await pref.get('tutorialVisto', false))) return; // quem está começando vê o tutorial
+  if ((await pref.get('novidadesVistas', '')) === NOVIDADES.id) return;
+  if (!$('ajustes').hidden || !$('tour').hidden || !$('portao').hidden) return;
+  $('ajustes').innerHTML = `<div class="painel pergunta" role="dialog" aria-label="O que há de novo">
+    <div class="emoji">🎉</div><h2>O que há de novo</h2>
+    ${NOVIDADES.itens.map(([e, t, x]) => `<div class="novidade"><span>${e}</span><div><b>${t}</b><small>${x}</small></div></div>`).join('')}
+    <button class="btn vermelho" data-acao="novidades-ok">Entendi</button>
+    <button class="btn claro" data-acao="novidades-acess">🧏 Ligar o aviso sem som</button></div>`;
+  $('ajustes').hidden = false;
+}
+
 // ---------------------------------------------------------------- Tutorial (primeira vez)
 const PASSOS = [
   { aviso: true },
+  { acess: true },
   { aba: 'inicio', sel: '.segmento', t: 'Ida ou volta?', x: 'Toque em <b>Ir para a MBRF</b> ou <b>Voltar da MBRF</b>. Salvando seu turno, o app já abre no sentido certo.' },
   { aba: 'inicio', sel: '#campo-lugar', t: 'De onde você sai', x: 'O app usa onde você está agora. Você também pode marcar <b>Minha parada</b> e <b>Minha casa</b> (em Favoritos).' },
   { aba: 'inicio', sel: '.bus', t: 'Este é o seu ônibus', x: 'Mostra o ponto, a hora em que ele passa e quanto você anda. <b>Toque no ônibus</b> para ver a rota no mapa.' },
@@ -1660,6 +1807,7 @@ async function fimTutorial() {
   clearInterval(tourVigia);
   $('tour').hidden = true; $('tour').innerHTML = ''; S.tour = null;
   await pref.set('tutorialVisto', true);
+  await pref.set('novidadesVistas', NOVIDADES.id); // quem acabou de ver o tutorial não precisa das novidades
   irPara('inicio');
 }
 function textoResponsabilidade() {
@@ -1677,6 +1825,19 @@ function mostrarPasso() {
       <label class="troca"><input type="checkbox" id="tour-ok" ${t.aceite ? 'checked' : ''}><span>Li e entendi o aviso</span></label>
       <button class="btn vermelho" data-acao="tour-prox" ${t.aceite ? '' : 'disabled'}>Ver como usar</button>
       <button class="link" data-acao="tour-fim" ${t.aceite ? '' : 'disabled'}>Pular o tutorial</button>
+    </div></div>`;
+    return;
+  }
+  if (p.acess) {
+    const total = PASSOS.length - 1;
+    el.innerHTML = `<div class="tour-fundo centro"><div class="tour-aviso" role="dialog" aria-label="Acessibilidade">
+      <div class="passo-t">PASSO ${t.i} DE ${total}</div>
+      <div style="font-size:52px">🧏</div>
+      <h2>Você é surdo ou não escuta bem o celular?</h2>
+      <p>O Rotas Mr pode avisar <b>sem som</b>: <b>vibração forte</b>, <b>tela cheia piscando</b>${NATIVO ? ' (mesmo com o celular bloqueado)' : ''} e uma <b>contagem regressiva</b> grande quando o ônibus estiver chegando.</p>
+      <button class="btn vermelho" data-acao="tour-surdo">Sim, ligar o aviso sem som</button>
+      <button class="btn claro" data-acao="tour-prox">Não, obrigado</button>
+      <p class="mini">Dá para mudar depois em Ajustes → Acessibilidade.</p>
     </div></div>`;
     return;
   }
@@ -1940,6 +2101,7 @@ function abrirAjustes() {
     <p class="mini" id="folgas-txt">${textoFolgasEdit()}</p>
     <div class="grade"><button class="btn vermelho" data-acao="salvar-turno">Salvar turno</button>${S.turno ? '<button class="btn claro" data-acao="apagar-turno">Apagar turno</button>' : ''}</div>
     ${S.admin ? `<h3>Rotas</h3><button class="btn claro" data-acao="adm-abrir">🛠 Editar rotas, pontos e trajetos</button>${S.patch && S.patch.versao ? `<p class="mini">Edições publicadas: versão ${S.patch.versao}.</p>` : ''}` + blocoCodigos() + blocoErros() : ''}
+    ${blocoAcessibilidade()}
     <h3>Minha parada</h3>
     <p class="mini">${S.minha ? `Marcada: <b>${esc(nomeMinha())}</b>.` : 'Ainda não marcada.'} Marque o lugar onde você costuma pegar o ônibus, mesmo fora dos pontos da lista.</p>
     <button class="btn claro" data-acao="escolher-parada">${icone('pin')}${S.minha ? 'Mudar minha parada' : 'Marcar minha parada no mapa'}</button>
@@ -2099,7 +2261,7 @@ async function aoClicar(ev) {
     case 'fechar': fecharAjustes(); break;
     case 'usar-turno': aplicarTurno(); renderTudo(); toast('Ônibus do seu turno.'); break;
     case 'fav': if (it) alternarFav(chaveOnibus(it.o), it.parada ? it.parada.nome : null); break;
-    case 'avisar': if (it) { selecionar(it); fixar(); const s = itemSelecionado(); await avisarUmaVez(s); } break;
+    case 'avisar': if (it) { selecionar(it); await fixar(); const s = itemSelecionado(); await avisarUmaVez(s); renderResultado(); } break;
     case 'ver-mapa': if (it) { selecionar(it); fixar(); irPara('mapa'); } break;
     case 'zap': if (it) zap(mensagem(it.o, it.parada ? it.parada.nome : null)); break;
     case 'trocar': if (it) { selecionar(it); renderMapa(); reouvir(); } break;
@@ -2141,6 +2303,19 @@ async function aoClicar(ev) {
     case 'tour-prox': proximoPasso(); break;
     case 'tour-fim': await fimTutorial(); break;
     case 'tutorial': abrirTutorial(); break;
+    case 'alerta-vi': fecharAlerta(false); break;
+    case 'alerta-mapa': fecharAlerta(true); break;
+    case 'su-testar': {
+      const s5 = itemSelecionado() || (S.resultado && S.resultado.itens[0]);
+      fecharAjustes();
+      mostrarAlertaGrande(s5 ? { chave: chaveOnibus(s5.o), parada: s5.parada ? s5.parada.nome : null, titulo: 'Teste do aviso' } : { titulo: 'Teste do aviso', texto: 'Assim vai aparecer o aviso do seu ônibus.' });
+      break;
+    }
+    case 'su-permitir': AvisoForte.abrirPermissaoTelaCheia().catch(() => {}); break;
+    case 'su-acess': AvisoForte.abrirAcessibilidade().catch(() => {}); break;
+    case 'novidades-ok': await pref.set('novidadesVistas', NOVIDADES.id); fecharAjustes(); break;
+    case 'novidades-acess': await pref.set('novidadesVistas', NOVIDADES.id); abrirAjustes(); setTimeout(() => { const e = $('su-ativo'); if (e) e.scrollIntoView({ block: 'center' }); }, 100); break;
+    case 'tour-surdo': await mudarSurdo('ativo', true); fecharAjustes(); proximoPasso(); break;
     case 'instalar-fechar': S.instalarFechado = true; await pref.set('instalarFechado', true); renderResultado(); break;
     case 'adm-abrir': S.rasc = null; S.trajs = null; abrirAdmin('onibus'); break;
     case 'adm-fechar': if (mudancas()) toast('O rascunho fica guardado até você publicar ou descartar.'); fecharAdmin(); break;
@@ -2241,13 +2416,18 @@ function ligarEventos() {
     if (t.id === 'data' && t.value) { const [y, m, d] = t.value.split('-').map(Number); S.data = new Date(y, m - 1, d); S.sel = null; renderTudo(); }
     if (t.dataset && t.dataset.acao === 'fav-avisar') { const f = S.favs[Number(t.dataset.f)]; if (f) await alternarFav(f.chave, f.parada, t.checked); }
     if (t.dataset && t.dataset.acao === 'vou') { const s = itemSelecionado(); if (s) await alternarVou(chaveOnibus(s.o), t.checked); }
+    if (t.id === 'su-ativo') await mudarSurdo('ativo', t.checked);
+    if (t.id === 'su-vibrar') await mudarSurdo('vibrar', t.checked);
+    if (t.id === 'su-tela') await mudarSurdo('telaCheia', t.checked);
+    if (t.id === 'su-contagem') await mudarSurdo('contagem', t.checked);
     if (t.id === 'tour-ok' && S.tour) { S.tour.aceite = t.checked; mostrarPasso(); }
     if (t.id === 'aj-nome') { S.nome = t.value.trim().slice(0, 40); await pref.set('nome', S.nome); toast(S.nome ? `Seus sinais vão aparecer como ${S.nome}.` : 'Seus sinais vão aparecer como "um colega".'); }
   });
   $('ajustes').addEventListener('click', (ev) => { if (ev.target.id === 'ajustes') fecharAjustes(); });
   if (NATIVO) {
     App.addListener('backButton', () => {
-      if (!$('portao').hidden) App.exitApp();
+      if (!$('alerta').hidden) fecharAlerta(false);
+      else if (!$('portao').hidden) App.exitApp();
       else if (!$('chat').hidden) fecharChat();
       else if (!$('admin').hidden) { if (S.admEdit) { S.admEdit = null; renderAdmin(); } else fecharAdmin(); }
       else if (S.admTraj) voltarDoTrajeto();
@@ -2258,6 +2438,7 @@ function ligarEventos() {
       else App.exitApp();
     });
     App.addListener('resume', aoVoltar);
+    AvisoForte.addListener('aviso', (a) => mostrarAlertaGrande(a));
     LocalNotifications.addListener('localNotificationActionPerformed', (a) => {
       const ex = (a.notification && a.notification.extra) || {};
       if (ex.chave && acharOnibus(ex.chave)) {
@@ -2272,12 +2453,13 @@ function ligarEventos() {
   setInterval(() => {
     if (S.aba === 'mapa' && !S.escolhendo) { renderMapa(); desenharVivo(); }
     if (S.aba === 'lembretes') renderLembretes();
-    if (S.aba === 'inicio' && S.fixo) renderResultado();
+    if (S.aba === 'inicio' && (S.fixo || surdo())) renderResultado();
     reouvir(); reouvirVivo(); reouvirChat();
   }, 30000);
 }
 
 function aoVoltar() {
+  verAvisoAberto();
   if (!S.gps || Date.now() - S.gps.quando > 5 * 60000) pegarGPS();
   renderTudo(); atualizarDados(); reouvir(); reouvirVivo(); reouvirChat();
   if (S.acesso) { buscarPatch(); enviarPendentes(); }
@@ -2318,6 +2500,8 @@ async function iniciar() {
   reagendarFavoritos();
   atualizarDados();
   if ((S.acesso || !Sinal.ATIVO) && !(await pref.get('tutorialVisto', false))) setTimeout(abrirTutorial, 800);
+  else if (S.acesso || !Sinal.ATIVO) setTimeout(verNovidades, 1500);
+  verAvisoAberto();
   if (Date.now() - (await pref.get('ultimaChecagem', 0)) > 20 * 3600000) setTimeout(() => procurarAtualizacao(false), 3000);
   if (Sinal.ATIVO) {
     Sinal.iniciar().then(() => {

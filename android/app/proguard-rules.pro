@@ -23,3 +23,5 @@
 # Plugins Capacitor que o R8 não pode renomear
 -keep class io.github.andreyerick315.rotasmr.SomAvisoPlugin { *; }
 -keep class com.equimaps.capacitor_background_geolocation.** { *; }
+-keep class io.github.andreyerick315.rotasmr.AvisoFortePlugin { *; }
+-keep class io.github.andreyerick315.rotasmr.AvisoReceiver { *; }

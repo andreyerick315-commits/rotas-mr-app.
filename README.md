@@ -20,6 +20,8 @@ App Android (não oficial) para consultar os ônibus da MR Transportes até a MB
 - **Editar rotas (administrador):** mover/criar/renomear pontos, editar/criar/apagar ônibus e publicar para todos (com desfazer).
 - **Trajeto real:** quem compartilha a localização ajuda a desenhar o caminho de verdade e os horários reais; o administrador aprova em Ajustes → Editar rotas → Trajetos.
 - **Minha casa no mapa:** além de usar a localização atual.
+- **Acessibilidade (pessoa surda):** aviso sem som com vibração forte, tela cheia piscando (Android: até com o celular bloqueado) e contagem regressiva. Ajustes → Acessibilidade.
+- **O que há de novo:** depois de atualizar, o app mostra uma vez as novidades.
 - **Tutorial:** na primeira vez o app mostra o aviso de responsabilidade e ensina cada função (Ajustes → Ver o tutorial de novo).
 
 As rotas, os pontos e os horários são os informados pela MR Transportes; a hora em cada ponto é estimada.

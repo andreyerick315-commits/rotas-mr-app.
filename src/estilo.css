@@ -356,4 +356,33 @@ body.escolhendo #aba-mapa .folha { max-height: 50%; }
 .link.perigo { color: #B3122B; margin-top: 14px; }
 .pt-par { background: #fff; border: 3px solid #0B8A4B; color: #0B5A32; border-radius: 12px; padding: 1px 5px; font-size: 11px; font-weight: 800; }
 
+/* acessibilidade: aviso sem som */
+#alerta { position: fixed; inset: 0; z-index: 400; }
+#alerta[hidden] { display: none; }
+.alerta { position: absolute; inset: 0; background: linear-gradient(160deg, #C8102E, #E4572E); color: #fff; display: flex; flex-direction: column; align-items: center; text-align: center; padding: calc(var(--topo) + 40px) 22px calc(var(--baixo) + 24px); overflow-y: auto; }
+.alerta.pisca { animation: pisca 1s steps(1) infinite; } /* 1 piscada por segundo (abaixo do limite de 3/s) */
+@keyframes pisca { 50% { background: linear-gradient(160deg, #1E1A18, #4a1010); } }
+.alerta-moldura { position: absolute; inset: 10px; border: 8px solid #F2B705; border-radius: 30px; pointer-events: none; }
+.alerta-topo { font-weight: 800; letter-spacing: 1px; }
+.alerta-bus { font-size: 60px; margin-top: 14px; }
+.alerta-tit { font-size: 34px; font-weight: 900; line-height: 1.1; margin: 8px 0; }
+.alerta-ponto { font-size: 20px; font-weight: 800; margin-top: 8px; }
+.alerta-sub { font-size: 16px; opacity: .95; }
+.alerta .ao { background: rgba(255, 255, 255, .15); color: #fff; }
+.alerta-bt { margin-top: auto; padding-top: 16px; width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; position: relative; }
+.alerta-bt button { border: 0; border-radius: 16px; padding: 18px; font-weight: 900; font-size: 19px; min-height: 64px; background: rgba(255, 255, 255, .2); color: #fff; }
+.alerta-bt button:first-child { background: #fff; color: #C8102E; }
+.contagem { background: #1E1A18; color: #fff; border-radius: 18px; padding: 14px; margin: 0 0 14px; text-align: center; }
+.contagem small { font-weight: 800; letter-spacing: .4px; font-size: 12px; opacity: .9; }
+.contagem .anel { display: block; margin: 6px auto 0; }
+.contagem .faixas { display: flex; gap: 6px; justify-content: center; font-size: 11px; font-weight: 800; }
+.contagem .faixas span { border-radius: 8px; padding: 4px 7px; }
+.contagem .faixas .v { background: #18A957; } .contagem .faixas .a { background: #F2B705; color: #1E1A18; } .contagem .faixas .r { background: #FF4D4D; }
+.contagem .ao { background: #2b2422; color: #cfe6ff; text-align: left; }
+.troca.forte { background: #FFF1E0; border-radius: 12px; padding: 10px 12px; }
+.novidade { display: flex; gap: 10px; align-items: flex-start; text-align: left; margin: 10px 0; }
+.novidade span { font-size: 26px; }
+.novidade small { display: block; color: var(--suave); font-size: 13px; }
+.passo-t { font-size: 12px; font-weight: 800; color: #A3430C; letter-spacing: .5px; }
+
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
