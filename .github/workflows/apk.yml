@@ -1,0 +1,62 @@
+name: Gerar APK do Rotas Mr
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'data/**'
+      - 'README.md'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk
+  cancel-in-progress: false
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      VERSION_CODE: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Montar as telas (www)
+        run: npm run build
+
+      - name: Copiar para o projeto Android
+        run: npx cap sync android
+
+      - name: Garantir o Android SDK 37
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37" > /dev/null || true
+
+      - name: Montar o APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Publicar a versão (link fixo para baixar)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk RotasMr.apk
+          gh release create "v1.0.${{ github.run_number }}" RotasMr.apk \
+            --title "Rotas Mr 1.0.${{ github.run_number }}" \
+            --notes "Baixe o RotasMr.apk no celular Android e toque para instalar." \
+            --latest

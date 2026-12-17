@@ -1,0 +1,2033 @@
+{
+ "versao": "2026-12-17.1",
+ "atualizado": "17/12/2026",
+ "fonte": "Planilha \"ROTA MR TRANSPORTE – Novas Escalas (revisadas)\"; localização dos pontos conferida pelo usuário e pelo Google Maps.",
+ "feriados_fonte": "Feriados nacionais, Data Magna de PE (Lei 16.241/2017) e feriados municipais de Vitória de Santo Antão pela lista oficial do TJPE (atualizada em 14/01/2026). Facultativos: a MR pode ou não rodar.",
+ "brf": {
+  "nome": "BRF (MBRF)",
+  "lat": -8.0941575,
+  "lng": -35.2571172
+ },
+ "pontos": {
+  "Centro (Pombos)": {
+   "lat": -8.141469,
+   "lng": -35.3963706,
+   "cidade": "Pombos"
+  },
+  "BR-232 (Pombos)": {
+   "lat": -8.1477251,
+   "lng": -35.4060969,
+   "cidade": "Pombos"
+  },
+  "Viaduto (Pombos)": {
+   "lat": -8.1477251,
+   "lng": -35.4060969,
+   "cidade": "Pombos"
+  },
+  "Viaduto do Cajá": {
+   "lat": -8.1120358,
+   "lng": -35.2897623,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Parada Reservatório": {
+   "lat": -8.1169459,
+   "lng": -35.2971575,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Pista": {
+   "lat": -8.1177944,
+   "lng": -35.2998994,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Avenida": {
+   "lat": -8.1197579,
+   "lng": -35.2959184,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Final da Avenida (Centro)": {
+   "lat": -8.117459,
+   "lng": -35.2963508,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Roberta Miranda": {
+   "lat": -8.1140459,
+   "lng": -35.3096103,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "José de Lemos": {
+   "lat": -8.1091302,
+   "lng": -35.2961507,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Bela Vista": {
+   "lat": -8.1073644,
+   "lng": -35.2958607,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Borges": {
+   "lat": -8.1152468,
+   "lng": -35.2982251,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Alto José Leal": {
+   "lat": -8.1160299,
+   "lng": -35.3013502,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Deildo Construção": {
+   "lat": -8.1078512,
+   "lng": -35.3067695,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Caiçara": {
+   "lat": -8.1161583,
+   "lng": -35.3233049,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Caiçara 3": {
+   "lat": -8.1165572,
+   "lng": -35.3231984,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Cemitério": {
+   "lat": -8.1195796,
+   "lng": -35.3031719,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Livramento": {
+   "lat": -8.1223933,
+   "lng": -35.3068395,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Delícia do Trigo": {
+   "lat": -8.1173973,
+   "lng": -35.2964512,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Campinas": {
+   "lat": -8.1253658,
+   "lng": -35.3233049,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Feirinha do Maués": {
+   "lat": -8.1191604,
+   "lng": -35.3146401,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Celpe (Maués)": {
+   "lat": -8.1197932,
+   "lng": -35.3105237,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Praça da Celpe": {
+   "lat": -8.1197932,
+   "lng": -35.3105237,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Banco do Brasil": {
+   "lat": -8.11842,
+   "lng": -35.29618,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Fórum": {
+   "lat": -8.1143645,
+   "lng": -35.2919014,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Praça do Fórum": {
+   "lat": -8.1143645,
+   "lng": -35.2919014,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Cajá": {
+   "lat": -8.1022874,
+   "lng": -35.2889982,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Água Branca": {
+   "lat": -8.1001552,
+   "lng": -35.2814488,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Maués": {
+   "lat": -8.1189039,
+   "lng": -35.3130144,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Lídia Queiroz": {
+   "lat": -8.1251557,
+   "lng": -35.283694,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Redenção": {
+   "lat": -8.117559,
+   "lng": -35.2800761,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Jardim Ipiranga": {
+   "lat": -8.1313047,
+   "lng": -35.2924295,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Praça do Jardim Ipiranga": {
+   "lat": -8.1313047,
+   "lng": -35.2924295,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Mário Bezerra": {
+   "lat": -8.1146825,
+   "lng": -35.2785815,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Entrada do Mário Bezerra": {
+   "lat": -8.1146825,
+   "lng": -35.2785815,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Santana": {
+   "lat": -8.0972269,
+   "lng": -35.2790465,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Militrina": {
+   "lat": -8.0966188,
+   "lng": -35.2755768,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Shopping (Vitória Park)": {
+   "lat": -8.1160142,
+   "lng": -35.2707964,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Petrobras": {
+   "lat": -8.1139663,
+   "lng": -35.2845354,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Estrada Nova": {
+   "lat": -8.1181963,
+   "lng": -35.3071913,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Lagoa Redonda": {
+   "lat": -8.1231344,
+   "lng": -35.3128912,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Sítio do Meio": {
+   "lat": -8.1247229,
+   "lng": -35.2845856,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Pátio de Eventos": {
+   "lat": -8.123501,
+   "lng": -35.2951671,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Jardim São Pedro": {
+   "lat": -8.1106112,
+   "lng": -35.3095839,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Águas Claras": {
+   "lat": -8.0994127,
+   "lng": -35.2836257,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "CAIC": {
+   "lat": -8.1011721,
+   "lng": -35.2854255,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Manoel Borba": {
+   "lat": -8.1115215,
+   "lng": -35.2854767,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Amparo": {
+   "lat": -8.1248739,
+   "lng": -35.2919895,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Vila Cenira": {
+   "lat": -8.1193911,
+   "lng": -35.3001016,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Bradesco": {
+   "lat": -8.1176804,
+   "lng": -35.2968219,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Faculdade da Criança": {
+   "lat": -8.121843,
+   "lng": -35.2823377,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Cagepe": {
+   "lat": -8.1188759,
+   "lng": -35.309963,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Novo Atacado": {
+   "lat": -8.1159246,
+   "lng": -35.2622073,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Posto de Rubão": {
+   "lat": -8.1185301,
+   "lng": -35.3177515,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Trevo do Galeto": {
+   "lat": -8.1176967,
+   "lng": -35.2944132,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Farmácia Cabral": {
+   "lat": -8.1090772,
+   "lng": -35.2860384,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "AABB": {
+   "lat": -8.1207742,
+   "lng": -35.3069,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Mercadinho JJ Mangueira": {
+   "lat": -8.1226107,
+   "lng": -35.2990052,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Bar da Codorna": {
+   "lat": -8.1105895,
+   "lng": -35.3061358,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Cajueiro": {
+   "lat": -8.1240421,
+   "lng": -35.3308505,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Estação": {
+   "lat": -8.1203022,
+   "lng": -35.2968521,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "J. Malheiros": {
+   "lat": -8.1116386,
+   "lng": -35.2842027,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Matadouro": {
+   "lat": -8.1088236,
+   "lng": -35.2838443,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Dois Terreiros": {
+   "lat": -8.0955995,
+   "lng": -35.279961,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Praça Duque de Caxias": {
+   "lat": -8.1177211,
+   "lng": -35.2950715,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Barra de Santana": {
+   "lat": -8.0956133,
+   "lng": -35.2747508,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Centro": {
+   "lat": -8.1183679,
+   "lng": -35.2951744,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Chaveiro": {
+   "lat": -8.1177458,
+   "lng": -35.3019183,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Posto de Saúde": {
+   "lat": -8.1256452,
+   "lng": -35.2825553,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "BR Nova": {
+   "lat": -8.1253702,
+   "lng": -35.2757813,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Pirituba": {
+   "lat": -8.1169014,
+   "lng": -35.3274208,
+   "cidade": "Vitória de Santo Antão"
+  },
+  "Apoti": {
+   "lat": -8.0559044,
+   "lng": -35.3883058,
+   "cidade": "Apoti"
+  },
+  "Praça de Eventos Glória": {
+   "lat": -8.0022741,
+   "lng": -35.2926138,
+   "cidade": "Glória do Goitá"
+  },
+  "Praça de Eventos Chã de Alegria": {
+   "lat": -7.99954,
+   "lng": -35.2119772,
+   "cidade": "Chã de Alegria"
+  },
+  "Chã de Alegria": {
+   "lat": -7.99954,
+   "lng": -35.2119772,
+   "cidade": "Chã de Alegria"
+  },
+  "Posto São José (Pombos)": {
+   "lat": -8.1341285,
+   "lng": -35.3671045,
+   "cidade": "Pombos"
+  },
+  "Alto do Frade (Pombos)": {
+   "lat": -8.1405833,
+   "lng": -35.4092215,
+   "cidade": "Pombos"
+  }
+ },
+ "onibus": [
+  {
+   "id": "I01",
+   "sentido": "Ida",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "04:15",
+   "chegada": "05:15",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Bela Vista",
+    "José de Lemos",
+    "Livramento",
+    "Redenção",
+    "Novo Atacado"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "I02",
+   "sentido": "Ida",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "04:45",
+   "chegada": "05:30",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Bela Vista",
+    "Deildo Construção",
+    "José de Lemos",
+    "Alto José Leal",
+    "Petrobras",
+    "Lídia Queiroz",
+    "Posto de Saúde",
+    "BR Nova"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "I03",
+   "sentido": "Ida",
+   "regiao": "Glória do Goitá",
+   "saida": "05:10",
+   "chegada": "05:30",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Praça de Eventos Glória"
+   ],
+   "porta": false,
+   "nota": "A observação original diz \"seg a sáb, não atendendo aos sábados\" — confirme com a MR se roda no sábado."
+  },
+  {
+   "id": "I04",
+   "sentido": "Ida",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "04:45",
+   "chegada": "05:45",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Bela Vista",
+    "Posto de Rubão",
+    "Lagoa Redonda",
+    "Maués",
+    "Celpe (Maués)",
+    "Estrada Nova",
+    "Delícia do Trigo",
+    "Fórum",
+    "Petrobras",
+    "Redenção"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "I05",
+   "sentido": "Ida",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "04:45",
+   "chegada": "05:45",
+   "dias": "Seg a Sáb",
+   "paradas": [
+    "Bela Vista",
+    "Final da Avenida (Centro)",
+    "Jardim Ipiranga",
+    "Mário Bezerra",
+    "Água Branca",
+    "Santana"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "I06",
+   "sentido": "Ida",
+   "regiao": "Apoti e Pirituba",
+   "saida": "04:50",
+   "chegada": "05:50",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Apoti",
+    "Pirituba",
+    "Caiçara 3",
+    "Parada Reservatório",
+    "Petrobras",
+    "Redenção",
+    "Shopping (Vitória Park)"
+   ],
+   "porta": false,
+   "nota": "A observação original diz \"seg a sex\" mas só cita domingo como dia sem rota — confirme o sábado com a MR."
+  },
+  {
+   "id": "I07",
+   "sentido": "Ida",
+   "regiao": "Pombos",
+   "saida": "04:50",
+   "chegada": "05:50",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "BR-232 (Pombos)",
+    "Posto São José (Pombos)",
+    "Centro (Pombos)",
+    "Alto do Frade (Pombos)",
+    "Viaduto (Pombos)"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "I08",
+   "sentido": "Ida",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "05:00",
+   "chegada": "05:50",
+   "dias": "Domingo",
+   "paradas": [
+    "Jardim Ipiranga",
+    "Entrada do Mário Bezerra",
+    "Avenida",
+    "Fórum",
+    "Cajá",
+    "Água Branca",
+    "Santana"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "I09",
+   "sentido": "Ida",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "05:00",
+   "chegada": "05:50",
+   "dias": "Domingo",
+   "paradas": [
+    "José de Lemos",
+    "Alto José Leal",
+    "Jardim São Pedro",
+    "Feirinha do Maués",
+    "Estrada Nova",
+    "Delícia do Trigo",
+    "Fórum",
+    "Petrobras",
+    "Lídia Queiroz",
+    "Redenção"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "I10",
+   "sentido": "Ida",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "05:30",
+   "chegada": "06:30",
+   "dias": "Seg a Sáb",
+   "paradas": [
+    "Bela Vista",
+    "Alto José Leal",
+    "Caiçara",
+    "Lagoa Redonda",
+    "Celpe (Maués)",
+    "Livramento",
+    "Centro",
+    "Praça do Fórum",
+    "Petrobras",
+    "Redenção",
+    "Shopping (Vitória Park)"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "I11",
+   "sentido": "Ida",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "05:45",
+   "chegada": "06:45",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Bela Vista",
+    "Deildo Construção",
+    "José de Lemos",
+    "Alto José Leal",
+    "Petrobras",
+    "Água Branca",
+    "Militrina"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "I12",
+   "sentido": "Ida",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "05:45",
+   "chegada": "06:45",
+   "dias": "Seg a Sáb",
+   "paradas": [
+    "Final da Avenida (Centro)",
+    "Jardim Ipiranga",
+    "Mário Bezerra",
+    "Lídia Queiroz",
+    "Faculdade da Criança",
+    "Posto de Saúde",
+    "BR Nova"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "I13",
+   "sentido": "Ida",
+   "regiao": "Chã de Alegria",
+   "saida": "06:30",
+   "chegada": "07:00",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Praça de Eventos Chã de Alegria"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "I14",
+   "sentido": "Ida",
+   "regiao": "Glória do Goitá",
+   "saida": "06:00",
+   "chegada": "07:10",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Praça de Eventos Glória",
+    "Chã de Alegria"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "I15",
+   "sentido": "Ida",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "06:20",
+   "chegada": "07:20",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Bela Vista",
+    "Deildo Construção",
+    "Alto José Leal",
+    "Feirinha do Maués",
+    "Fórum",
+    "Petrobras",
+    "Redenção"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "I16",
+   "sentido": "Ida",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "06:30",
+   "chegada": "07:30",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Cajá",
+    "Água Branca",
+    "CAIC",
+    "Águas Claras",
+    "Santana"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "I17",
+   "sentido": "Ida",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "06:45",
+   "chegada": "07:45",
+   "dias": "Seg a Sáb",
+   "paradas": [
+    "Bela Vista",
+    "Livramento",
+    "Avenida",
+    "Jardim Ipiranga",
+    "Mário Bezerra",
+    "Sítio do Meio",
+    "Lídia Queiroz"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "I18",
+   "sentido": "Ida",
+   "regiao": "Glória do Goitá",
+   "saida": "09:30",
+   "chegada": "09:50",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Praça de Eventos Glória"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "I19",
+   "sentido": "Ida",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "09:10",
+   "chegada": "10:10",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Bela Vista",
+    "Alto José Leal",
+    "Maués",
+    "Cemitério",
+    "Vila Cenira",
+    "Estrada Nova",
+    "Bradesco",
+    "Avenida",
+    "Pátio de Eventos",
+    "Mário Bezerra",
+    "Sítio do Meio",
+    "Lídia Queiroz",
+    "Redenção",
+    "Shopping (Vitória Park)"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "I20",
+   "sentido": "Ida",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "09:10",
+   "chegada": "10:10",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Petrobras",
+    "Manoel Borba",
+    "Cajá",
+    "Militrina"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "I21",
+   "sentido": "Ida",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "10:45",
+   "chegada": "11:45",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Bela Vista",
+    "Alto José Leal",
+    "Roberta Miranda",
+    "Estrada Nova",
+    "Celpe (Maués)",
+    "Livramento",
+    "Mercadinho JJ Mangueira",
+    "Mário Bezerra",
+    "Sítio do Meio",
+    "Lídia Queiroz",
+    "Redenção"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "I22",
+   "sentido": "Ida",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "11:25",
+   "chegada": "12:25",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Bela Vista",
+    "Alto José Leal",
+    "Roberta Miranda",
+    "Estrada Nova",
+    "Celpe (Maués)",
+    "Livramento",
+    "Bradesco",
+    "Cajá",
+    "Água Branca",
+    "Militrina"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "I23",
+   "sentido": "Ida",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "11:45",
+   "chegada": "12:45",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Mário Bezerra",
+    "Jardim Ipiranga",
+    "Alto José Leal",
+    "Cajueiro",
+    "Maués",
+    "Livramento",
+    "Bradesco",
+    "Fórum",
+    "Petrobras",
+    "Lídia Queiroz",
+    "Redenção"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "I24",
+   "sentido": "Ida",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "12:45",
+   "chegada": "13:45",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Bela Vista",
+    "Alto José Leal",
+    "Maués",
+    "Livramento",
+    "Bradesco",
+    "Final da Avenida (Centro)",
+    "Cajá",
+    "Água Branca",
+    "Militrina"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "I25",
+   "sentido": "Ida",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "13:00",
+   "chegada": "13:50",
+   "dias": "Domingo",
+   "paradas": [
+    "Bela Vista",
+    "Alto José Leal",
+    "Maués",
+    "Livramento",
+    "Bradesco",
+    "Fórum",
+    "Lídia Queiroz",
+    "Redenção"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "I26",
+   "sentido": "Ida",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "13:45",
+   "chegada": "14:45",
+   "dias": "Seg a Sáb",
+   "paradas": [
+    "Bela Vista",
+    "Alto José Leal",
+    "Chaveiro",
+    "Praça da Celpe",
+    "AABB",
+    "Livramento",
+    "Estrada Nova",
+    "Praça do Fórum",
+    "Cajá",
+    "Água Branca",
+    "Militrina"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "I27",
+   "sentido": "Ida",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "14:00",
+   "chegada": "14:50",
+   "dias": "Domingo",
+   "paradas": [
+    "Bela Vista",
+    "Alto José Leal",
+    "Maués",
+    "Bradesco",
+    "Avenida",
+    "Mário Bezerra",
+    "Lídia Queiroz",
+    "Redenção"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "I28",
+   "sentido": "Ida",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "17:45",
+   "chegada": "18:45",
+   "dias": "Seg a Sáb",
+   "paradas": [
+    "Feirinha do Maués",
+    "Celpe (Maués)",
+    "Estrada Nova",
+    "Bradesco",
+    "Delícia do Trigo",
+    "Praça do Fórum",
+    "Farmácia Cabral",
+    "Água Branca",
+    "Militrina",
+    "Santana"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "I29",
+   "sentido": "Ida",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "17:45",
+   "chegada": "18:45",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Praça do Jardim Ipiranga",
+    "Mário Bezerra",
+    "Amparo",
+    "Lídia Queiroz",
+    "Redenção"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "I30",
+   "sentido": "Ida",
+   "regiao": "Glória do Goitá",
+   "saida": "19:05",
+   "chegada": "19:25",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Praça de Eventos Glória"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "I31",
+   "sentido": "Ida",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "18:45",
+   "chegada": "19:45",
+   "dias": "Seg a Sáb",
+   "paradas": [
+    "Bela Vista",
+    "Deildo Construção",
+    "Alto José Leal",
+    "Feirinha do Maués",
+    "Celpe (Maués)",
+    "Cagepe",
+    "Pista",
+    "Cajá",
+    "Água Branca"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "I32",
+   "sentido": "Ida",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "18:45",
+   "chegada": "19:45",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Jardim Ipiranga",
+    "Mário Bezerra",
+    "Lídia Queiroz",
+    "Redenção"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "I33",
+   "sentido": "Ida",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "19:15",
+   "chegada": "20:15",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Bela Vista",
+    "Bar da Codorna",
+    "Alto José Leal",
+    "Celpe (Maués)",
+    "Cemitério",
+    "Livramento",
+    "Pátio de Eventos",
+    "Jardim Ipiranga",
+    "Lídia Queiroz",
+    "Faculdade da Criança",
+    "Redenção"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "I34",
+   "sentido": "Ida",
+   "regiao": "Glória do Goitá",
+   "saida": "20:05",
+   "chegada": "20:25",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Praça de Eventos Glória"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "I35",
+   "sentido": "Ida",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "19:45",
+   "chegada": "20:45",
+   "dias": "Seg a Sáb",
+   "paradas": [
+    "Bela Vista",
+    "Borges",
+    "Alto José Leal",
+    "Deildo Construção",
+    "José de Lemos",
+    "Roberta Miranda",
+    "Caiçara 3",
+    "Campinas",
+    "Feirinha do Maués",
+    "Celpe (Maués)",
+    "Cemitério",
+    "Livramento",
+    "Banco do Brasil",
+    "Delícia do Trigo",
+    "Fórum",
+    "Cajá",
+    "Água Branca"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "I36",
+   "sentido": "Ida",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "19:45",
+   "chegada": "20:45",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Bela Vista",
+    "Trevo do Galeto",
+    "Borges",
+    "Alto José Leal",
+    "Deildo Construção",
+    "J. Malheiros",
+    "Jardim São Pedro",
+    "Roberta Miranda",
+    "Cagepe",
+    "Celpe (Maués)",
+    "Cemitério",
+    "Livramento",
+    "Estação",
+    "Banco do Brasil",
+    "Delícia do Trigo",
+    "Fórum",
+    "Viaduto do Cajá",
+    "Petrobras",
+    "Redenção"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "I37",
+   "sentido": "Ida",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "20:00",
+   "chegada": "21:00",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Pátio de Eventos",
+    "Jardim Ipiranga",
+    "Mário Bezerra",
+    "Sítio do Meio",
+    "Lídia Queiroz",
+    "Petrobras",
+    "Redenção"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "I38",
+   "sentido": "Ida",
+   "regiao": "Glória do Goitá",
+   "saida": "21:05",
+   "chegada": "21:25",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Praça de Eventos Glória"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "I39",
+   "sentido": "Ida",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "20:45",
+   "chegada": "21:45",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Pátio de Eventos",
+    "Jardim Ipiranga",
+    "Mário Bezerra",
+    "Sítio do Meio",
+    "Lídia Queiroz",
+    "Petrobras",
+    "Redenção"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "I40",
+   "sentido": "Ida",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "20:45",
+   "chegada": "21:45",
+   "dias": "Seg a Sáb",
+   "paradas": [
+    "Bela Vista",
+    "Borges",
+    "Alto José Leal",
+    "Deildo Construção",
+    "José de Lemos",
+    "Roberta Miranda",
+    "Caiçara 3",
+    "Campinas",
+    "Feirinha do Maués",
+    "Celpe (Maués)",
+    "Cemitério",
+    "Livramento",
+    "Banco do Brasil",
+    "Delícia do Trigo",
+    "Fórum",
+    "Cajá",
+    "Água Branca"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "I41",
+   "sentido": "Ida",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "21:00",
+   "chegada": "21:50",
+   "dias": "Domingo",
+   "paradas": [
+    "Bela Vista",
+    "Borges",
+    "Alto José Leal",
+    "José de Lemos",
+    "Caiçara",
+    "Maués",
+    "Avenida",
+    "Fórum",
+    "Cajá",
+    "Água Branca",
+    "Santana"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "V01",
+   "sentido": "Volta",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "00:40",
+   "chegada": "01:40",
+   "dias": "Seg a Sex",
+   "paradas": [],
+   "porta": true,
+   "nota": ""
+  },
+  {
+   "id": "V02",
+   "sentido": "Volta",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "04:40",
+   "chegada": "05:40",
+   "dias": "Seg a Sáb",
+   "paradas": [],
+   "porta": true,
+   "nota": ""
+  },
+  {
+   "id": "V03",
+   "sentido": "Volta",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "05:40",
+   "chegada": "06:40",
+   "dias": "Seg a Sáb",
+   "paradas": [],
+   "porta": true,
+   "nota": ""
+  },
+  {
+   "id": "V04",
+   "sentido": "Volta",
+   "regiao": "Glória do Goitá",
+   "saida": "05:40",
+   "chegada": "06:00",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Praça de Eventos Glória"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "V05",
+   "sentido": "Volta",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "06:30",
+   "chegada": null,
+   "dias": "Domingo",
+   "paradas": [
+    "Santana",
+    "Água Branca",
+    "Cajá",
+    "Centro",
+    "Final da Avenida (Centro)",
+    "Livramento",
+    "Maués",
+    "José de Lemos",
+    "Alto José Leal",
+    "Bela Vista"
+   ],
+   "porta": false,
+   "nota": "Horário de chegada não informado na planilha original."
+  },
+  {
+   "id": "V06",
+   "sentido": "Volta",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "07:00",
+   "chegada": "08:00",
+   "dias": "Seg a Sáb",
+   "paradas": [
+    "Shopping (Vitória Park)",
+    "Redenção",
+    "Lídia Queiroz",
+    "Cajá",
+    "Mário Bezerra",
+    "Maués"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "V07",
+   "sentido": "Volta",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "07:00",
+   "chegada": "08:00",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Santana",
+    "Água Branca",
+    "Centro",
+    "Maués",
+    "Caiçara",
+    "Alto José Leal",
+    "Bela Vista"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "V08",
+   "sentido": "Volta",
+   "regiao": "Glória do Goitá",
+   "saida": "07:00",
+   "chegada": "07:20",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Praça de Eventos Glória"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "V09",
+   "sentido": "Volta",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "07:40",
+   "chegada": "08:40",
+   "dias": "Seg a Sáb",
+   "paradas": [
+    "Shopping (Vitória Park)",
+    "Redenção",
+    "Lídia Queiroz",
+    "Mário Bezerra",
+    "Jardim Ipiranga",
+    "Centro"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "V10",
+   "sentido": "Volta",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "07:40",
+   "chegada": "08:40",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Santana",
+    "Água Branca",
+    "Praça Duque de Caxias",
+    "Livramento",
+    "Estrada Nova",
+    "Celpe (Maués)",
+    "Feirinha do Maués",
+    "Caiçara",
+    "Alto José Leal",
+    "Bela Vista"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "V11",
+   "sentido": "Volta",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "14:20",
+   "chegada": "15:20",
+   "dias": "Seg a Sáb",
+   "paradas": [
+    "Santana",
+    "Cajá",
+    "Centro",
+    "Bela Vista",
+    "Alto José Leal",
+    "Maués",
+    "Posto de Rubão",
+    "Caiçara"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "V12",
+   "sentido": "Volta",
+   "regiao": "Glória do Goitá",
+   "saida": "14:20",
+   "chegada": "14:40",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Praça de Eventos Glória"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "V13",
+   "sentido": "Volta",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "14:30",
+   "chegada": null,
+   "dias": "Domingo",
+   "paradas": [
+    "Lídia Queiroz",
+    "Mário Bezerra",
+    "Jardim Ipiranga",
+    "Maués",
+    "José de Lemos",
+    "Alto José Leal",
+    "Bela Vista"
+   ],
+   "porta": false,
+   "nota": "Horário de chegada não informado na planilha original."
+  },
+  {
+   "id": "V14",
+   "sentido": "Volta",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "15:00",
+   "chegada": "16:00",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Redenção",
+    "Lídia Queiroz",
+    "Sítio do Meio",
+    "Mário Bezerra",
+    "Jardim Ipiranga"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "V15",
+   "sentido": "Volta",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "15:40",
+   "chegada": "16:40",
+   "dias": "Seg a Sáb",
+   "paradas": [
+    "Água Branca",
+    "Cajá",
+    "Praça do Fórum",
+    "Praça Duque de Caxias"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "V16",
+   "sentido": "Volta",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "15:40",
+   "chegada": "16:40",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Shopping (Vitória Park)",
+    "Redenção",
+    "Lídia Queiroz",
+    "Petrobras",
+    "Delícia do Trigo",
+    "Livramento",
+    "Cemitério",
+    "Maués",
+    "Feirinha do Maués",
+    "Lagoa Redonda",
+    "Pista",
+    "Alto José Leal",
+    "Deildo Construção"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "V17",
+   "sentido": "Volta",
+   "regiao": "Apoti e Pirituba",
+   "saida": "15:40",
+   "chegada": "16:40",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Shopping (Vitória Park)",
+    "Redenção",
+    "Petrobras",
+    "Parada Reservatório",
+    "Caiçara 3",
+    "Pirituba",
+    "Apoti"
+   ],
+   "porta": false,
+   "nota": "A observação original diz \"seg a sex\" mas só cita domingo como dia sem rota — confirme o sábado com a MR."
+  },
+  {
+   "id": "V18",
+   "sentido": "Volta",
+   "regiao": "Pombos",
+   "saida": "15:40",
+   "chegada": "16:40",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "BR-232 (Pombos)",
+    "Posto São José (Pombos)",
+    "Centro (Pombos)",
+    "Alto do Frade (Pombos)",
+    "Viaduto (Pombos)"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "V19",
+   "sentido": "Volta",
+   "regiao": "Glória do Goitá",
+   "saida": "15:40",
+   "chegada": "16:00",
+   "dias": "Seg a Sáb",
+   "paradas": [
+    "Praça de Eventos Glória"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "V20",
+   "sentido": "Volta",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "16:30",
+   "chegada": null,
+   "dias": "Domingo",
+   "paradas": [],
+   "porta": true,
+   "nota": "Horário de chegada não informado na planilha original."
+  },
+  {
+   "id": "V21",
+   "sentido": "Volta",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "16:40",
+   "chegada": "17:40",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Militrina",
+    "Água Branca",
+    "Cajá",
+    "Praça do Fórum",
+    "Praça Duque de Caxias"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "V22",
+   "sentido": "Volta",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "16:40",
+   "chegada": "17:40",
+   "dias": "Seg a Sáb",
+   "paradas": [
+    "Shopping (Vitória Park)",
+    "Redenção",
+    "Lídia Queiroz",
+    "Sítio do Meio",
+    "Mário Bezerra",
+    "Jardim Ipiranga",
+    "Mercadinho JJ Mangueira",
+    "Livramento",
+    "Cemitério",
+    "Maués",
+    "Feirinha do Maués",
+    "Lagoa Redonda",
+    "Pista",
+    "Alto José Leal",
+    "Deildo Construção"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "V23",
+   "sentido": "Volta",
+   "regiao": "Chã de Alegria",
+   "saida": "16:40",
+   "chegada": "17:10",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Praça de Eventos Chã de Alegria"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "V24",
+   "sentido": "Volta",
+   "regiao": "Glória do Goitá",
+   "saida": "16:45",
+   "chegada": "17:45",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Praça de Eventos Glória",
+    "Chã de Alegria"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "V25",
+   "sentido": "Volta",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "17:10",
+   "chegada": "18:10",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Militrina",
+    "Água Branca",
+    "Cajá",
+    "Praça do Fórum",
+    "Praça Duque de Caxias",
+    "Bela Vista"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "V26",
+   "sentido": "Volta",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "17:10",
+   "chegada": "18:10",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Redenção",
+    "Lídia Queiroz",
+    "Sítio do Meio",
+    "Mário Bezerra",
+    "Jardim Ipiranga",
+    "Final da Avenida (Centro)"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "V27",
+   "sentido": "Volta",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "17:40",
+   "chegada": "18:10",
+   "dias": "Seg a Sáb",
+   "paradas": [
+    "Shopping (Vitória Park)",
+    "Redenção",
+    "Petrobras",
+    "Fórum",
+    "Centro",
+    "Livramento",
+    "Maués",
+    "Caiçara",
+    "Alto José Leal",
+    "Bela Vista"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "V28",
+   "sentido": "Volta",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "18:40",
+   "chegada": "19:40",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Shopping (Vitória Park)",
+    "Redenção",
+    "Lídia Queiroz",
+    "Mário Bezerra",
+    "Jardim Ipiranga",
+    "Maués",
+    "Alto José Leal",
+    "Bela Vista"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "V29",
+   "sentido": "Volta",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "20:15",
+   "chegada": "21:10",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Militrina",
+    "Água Branca",
+    "Matadouro",
+    "Petrobras",
+    "Roberta Miranda",
+    "Jardim São Pedro",
+    "J. Malheiros"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "V30",
+   "sentido": "Volta",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "20:15",
+   "chegada": "21:10",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Shopping (Vitória Park)",
+    "Redenção",
+    "Lídia Queiroz",
+    "Mário Bezerra",
+    "Jardim Ipiranga",
+    "Maués",
+    "Alto José Leal",
+    "Bela Vista"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "V31",
+   "sentido": "Volta",
+   "regiao": "Glória do Goitá",
+   "saida": "20:15",
+   "chegada": "20:35",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Praça de Eventos Glória"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "V32",
+   "sentido": "Volta",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "21:40",
+   "chegada": "22:40",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Militrina",
+    "Barra de Santana",
+    "Cajá",
+    "Praça do Fórum",
+    "Livramento",
+    "Maués",
+    "José de Lemos",
+    "Alto José Leal",
+    "Bela Vista"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "V33",
+   "sentido": "Volta",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "22:20",
+   "chegada": "23:20",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Dois Terreiros",
+    "Militrina",
+    "Matadouro",
+    "Petrobras",
+    "Lídia Queiroz",
+    "Maués",
+    "Caiçara 3",
+    "Roberta Miranda",
+    "Jardim São Pedro",
+    "J. Malheiros"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "V34",
+   "sentido": "Volta",
+   "regiao": "Glória do Goitá",
+   "saida": "22:20",
+   "chegada": "22:40",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Praça de Eventos Glória"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "V35",
+   "sentido": "Volta",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "22:30",
+   "chegada": null,
+   "dias": "Domingo",
+   "paradas": [
+    "Lídia Queiroz",
+    "Mário Bezerra",
+    "Jardim Ipiranga",
+    "Maués",
+    "José de Lemos",
+    "Alto José Leal",
+    "Bela Vista"
+   ],
+   "porta": false,
+   "nota": "Horário de chegada não informado na planilha original."
+  },
+  {
+   "id": "V36",
+   "sentido": "Volta",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "22:40",
+   "chegada": "23:40",
+   "dias": "Seg a Sex",
+   "paradas": [
+    "Santana",
+    "Dois Terreiros",
+    "Águas Claras",
+    "CAIC",
+    "Manoel Borba",
+    "Centro",
+    "Final da Avenida (Centro)",
+    "Jardim Ipiranga",
+    "Mário Bezerra"
+   ],
+   "porta": false,
+   "nota": ""
+  },
+  {
+   "id": "V37",
+   "sentido": "Volta",
+   "regiao": "Vitória de Santo Antão",
+   "saida": "23:40",
+   "chegada": "00:40",
+   "dias": "Seg a Sáb",
+   "paradas": [],
+   "porta": true,
+   "nota": ""
+  }
+ ],
+ "feriados": [
+  {
+   "data": "2026-01-01",
+   "nome": "Confraternização Universal",
+   "tipo": "feriado"
+  },
+  {
+   "data": "2026-01-17",
+   "nome": "Dia de Santo Antão (Vitória)",
+   "tipo": "feriado"
+  },
+  {
+   "data": "2026-02-16",
+   "nome": "Carnaval",
+   "tipo": "facultativo"
+  },
+  {
+   "data": "2026-02-17",
+   "nome": "Carnaval",
+   "tipo": "facultativo"
+  },
+  {
+   "data": "2026-02-18",
+   "nome": "Quarta-feira de Cinzas",
+   "tipo": "facultativo"
+  },
+  {
+   "data": "2026-03-06",
+   "nome": "Data Magna de Pernambuco",
+   "tipo": "feriado"
+  },
+  {
+   "data": "2026-04-03",
+   "nome": "Paixão de Cristo",
+   "tipo": "feriado"
+  },
+  {
+   "data": "2026-04-21",
+   "nome": "Tiradentes",
+   "tipo": "feriado"
+  },
+  {
+   "data": "2026-05-01",
+   "nome": "Dia do Trabalho",
+   "tipo": "feriado"
+  },
+  {
+   "data": "2026-05-06",
+   "nome": "Emancipação Política de Vitória",
+   "tipo": "feriado"
+  },
+  {
+   "data": "2026-06-04",
+   "nome": "Corpus Christi",
+   "tipo": "facultativo"
+  },
+  {
+   "data": "2026-06-24",
+   "nome": "São João",
+   "tipo": "facultativo"
+  },
+  {
+   "data": "2026-08-03",
+   "nome": "Batalha das Tabocas (Vitória)",
+   "tipo": "feriado"
+  },
+  {
+   "data": "2026-09-07",
+   "nome": "Independência do Brasil",
+   "tipo": "feriado"
+  },
+  {
+   "data": "2026-10-12",
+   "nome": "Nossa Senhora Aparecida",
+   "tipo": "feriado"
+  },
+  {
+   "data": "2026-11-02",
+   "nome": "Finados",
+   "tipo": "feriado"
+  },
+  {
+   "data": "2026-11-15",
+   "nome": "Proclamação da República",
+   "tipo": "feriado"
+  },
+  {
+   "data": "2026-11-20",
+   "nome": "Consciência Negra",
+   "tipo": "feriado"
+  },
+  {
+   "data": "2026-12-25",
+   "nome": "Natal",
+   "tipo": "feriado"
+  },
+  {
+   "data": "2027-01-01",
+   "nome": "Confraternização Universal",
+   "tipo": "feriado"
+  },
+  {
+   "data": "2027-01-17",
+   "nome": "Dia de Santo Antão (Vitória)",
+   "tipo": "feriado"
+  },
+  {
+   "data": "2027-02-08",
+   "nome": "Carnaval",
+   "tipo": "facultativo"
+  },
+  {
+   "data": "2027-02-09",
+   "nome": "Carnaval",
+   "tipo": "facultativo"
+  },
+  {
+   "data": "2027-02-10",
+   "nome": "Quarta-feira de Cinzas",
+   "tipo": "facultativo"
+  },
+  {
+   "data": "2027-03-06",
+   "nome": "Data Magna de Pernambuco",
+   "tipo": "feriado"
+  },
+  {
+   "data": "2027-03-26",
+   "nome": "Paixão de Cristo",
+   "tipo": "feriado"
+  },
+  {
+   "data": "2027-04-21",
+   "nome": "Tiradentes",
+   "tipo": "feriado"
+  },
+  {
+   "data": "2027-05-01",
+   "nome": "Dia do Trabalho",
+   "tipo": "feriado"
+  },
+  {
+   "data": "2027-05-06",
+   "nome": "Emancipação Política de Vitória",
+   "tipo": "feriado"
+  },
+  {
+   "data": "2027-05-27",
+   "nome": "Corpus Christi",
+   "tipo": "facultativo"
+  },
+  {
+   "data": "2027-06-24",
+   "nome": "São João",
+   "tipo": "facultativo"
+  },
+  {
+   "data": "2027-08-03",
+   "nome": "Batalha das Tabocas (Vitória)",
+   "tipo": "feriado"
+  },
+  {
+   "data": "2027-09-07",
+   "nome": "Independência do Brasil",
+   "tipo": "feriado"
+  },
+  {
+   "data": "2027-10-12",
+   "nome": "Nossa Senhora Aparecida",
+   "tipo": "feriado"
+  },
+  {
+   "data": "2027-11-02",
+   "nome": "Finados",
+   "tipo": "feriado"
+  },
+  {
+   "data": "2027-11-15",
+   "nome": "Proclamação da República",
+   "tipo": "feriado"
+  },
+  {
+   "data": "2027-11-20",
+   "nome": "Consciência Negra",
+   "tipo": "feriado"
+  },
+  {
+   "data": "2027-12-25",
+   "nome": "Natal",
+   "tipo": "feriado"
+  }
+ ]
+}

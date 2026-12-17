@@ -1,0 +1,14 @@
+{
+  "appId": "io.github.andreyerick315.rotasmr",
+  "appName": "Rotas Mr",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_onibus",
+      "iconColor": "#C8102E"
+    }
+  }
+}
