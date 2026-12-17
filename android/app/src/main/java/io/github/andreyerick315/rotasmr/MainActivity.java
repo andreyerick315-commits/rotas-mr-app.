@@ -8,6 +8,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(SomAvisoPlugin.class); // som do aviso (escolher toque/áudio)
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
     }

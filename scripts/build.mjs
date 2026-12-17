@@ -10,8 +10,10 @@ await build({
   bundle: true,
   minify: true,
   format: 'esm',
+  splitting: true, // o Firebase (sinal de chegada) fica num pedaço separado e só carrega se estiver configurado
   target: ['chrome100'],
-  outfile: 'www/app.js',
+  outdir: 'www',
+  chunkNames: 'pedacos/[name]-[hash]',
   logLevel: 'warning',
 });
 

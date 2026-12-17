@@ -142,13 +142,15 @@ export function minutoDoAviso(o, nomeParada, dados) {
 }
 
 // Próximas vezes (Date) em que o ônibus passa, a partir de "desde", nos próximos "dias".
-export function proximasVezes(o, nomeParada, dados, desde = new Date(), dias = 30) {
+// "turno" (opcional): pula as viagens que caem nas folgas.
+export function proximasVezes(o, nomeParada, dados, desde = new Date(), dias = 30, turno = null) {
   const m = minutoDoAviso(o, nomeParada, dados);
   const out = [];
   for (let i = 0; i <= dias; i++) {
     const dia = maisDias(soDia(desde), i);
     if (!rodaNoDia(o, dia, dados).roda) continue;
     const quando = naHora(dia, m);
+    if (turno && !ehViagemDeTrabalho(turno, o, quando)) continue;
     if (quando > desde) out.push(quando);
   }
   return out;
@@ -160,6 +162,51 @@ const DIAS_TURNO = {
   'Todos os dias': () => true,
 };
 
+export const NOMES_DIAS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+export const CURTO_DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+
+// Turno antigo (campo "dias") vira as 2 folgas equivalentes, quando dá.
+export function folgasDoTurno(turno) {
+  if (!turno) return null;
+  if (Array.isArray(turno.folgas)) return turno.folgas;
+  if (turno.dias === 'Seg a Sex' || !turno.dias) return [6, 0];
+  return null; // 'Seg a Sáb' e 'Todos os dias' não têm 2 folgas: o colaborador escolhe de novo
+}
+
+// Trabalha nesse dia (dia da ENTRADA do turno)?
+export function trabalhaNoDia(turno, dia) {
+  if (!turno) return true;
+  const f = folgasDoTurno(turno);
+  if (f) return !f.includes(dia.getDay());
+  return (DIAS_TURNO[turno.dias] || DIAS_TURNO['Seg a Sex'])(dia.getDay());
+}
+
+export function folgasTexto(turno) {
+  const f = folgasDoTurno(turno);
+  if (!f || !f.length) return turno && turno.dias ? turno.dias.toLowerCase() : '';
+  const ord = [...f].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
+  return 'folga ' + ord.map((d) => NOMES_DIAS[d]).join(' e ');
+}
+
+// O ônibus (Ida ou Volta) nesse momento é de um dia de trabalho? Volta de turno que vira a noite conta para o dia anterior.
+export function ehViagemDeTrabalho(turno, o, quando) {
+  if (!turno) return true;
+  let dia = soDia(quando);
+  if (o.sentido === 'Volta') {
+    const e = paraMin(turno.entrada), s = paraMin(turno.saida);
+    const m = quando.getHours() * 60 + quando.getMinutes();
+    if (s <= e && m < e) dia = maisDias(dia, -1);
+  }
+  return trabalhaNoDia(turno, dia);
+}
+
+// Escala muda a cada 6 meses: lembrar de conferir as folgas.
+export const DIAS_REVISAR_ESCALA = 182;
+export function escalaVencida(turno, agora = new Date()) {
+  if (!turno || !turno.salvoEm) return false;
+  return (agora - new Date(turno.salvoEm)) / 86400000 >= DIAS_REVISAR_ESCALA;
+}
+
 // Com o turno salvo, decide se o app abre na ida ou na volta, com o dia e a hora certos.
 export function padraoDoTurno(turno, agora, dados) {
   if (!turno || !turno.entrada || !turno.saida) {
@@ -167,12 +214,11 @@ export function padraoDoTurno(turno, agora, dados) {
     return { sentido: 'Ida', horaMin: (Math.ceil((t + 60) / 30) * 30) % 1440, data: soDia(agora) };
   }
   const e = paraMin(turno.entrada), s = paraMin(turno.saida);
-  const trabalha = DIAS_TURNO[turno.dias] || DIAS_TURNO['Seg a Sex'];
   const eventos = [];
   for (let i = -1; i <= 8; i++) {
     const dia = maisDias(soDia(agora), i);
     const f = feriadoDe(dados, dia);
-    if (!trabalha(dia.getDay()) || (f && f.tipo === 'feriado')) continue;
+    if (!trabalhaNoDia(turno, dia) || (f && f.tipo === 'feriado')) continue;
     eventos.push({ tipo: 'Ida', quando: naHora(dia, e), dia, horaMin: e });
     const diaSaida = s > e ? dia : maisDias(dia, 1);
     eventos.push({ tipo: 'Volta', quando: naHora(diaSaida, s), dia: diaSaida, horaMin: s });
@@ -198,4 +244,72 @@ export function linkRotaGoogle(ps) {
 
 export function linkAPe(p) {
   return `https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=${p.lat.toFixed(6)},${p.lng.toFixed(6)}`;
+}
+
+// ---------------------------------------------------------------- rota × ponto qualquer
+// Distância (km) de um lugar até o trecho a–b, e a fração t (0..1) do trecho onde fica o pé da perpendicular.
+export function pertoDoTrecho(lugar, a, b) {
+  const kx = 111.32 * Math.cos(((a.lat + b.lat) / 2) * Math.PI / 180), ky = 110.57;
+  const bx = (b.lng - a.lng) * kx, by = (b.lat - a.lat) * ky;
+  const px = (lugar.lng - a.lng) * kx, py = (lugar.lat - a.lat) * ky;
+  const L2 = bx * bx + by * by;
+  const t = L2 === 0 ? 0 : Math.max(0, Math.min(1, (px * bx + py * by) / L2));
+  return { km: Math.hypot(px - t * bx, py - t * by), t };
+}
+
+// Onde, na rota do ônibus (linha reta entre os pontos, como no mapa), fica o lugar: trecho mais perto, distância e hora estimada.
+export function lugarNaRota(o, dados, lugar) {
+  const ps = paradasComHora(o, dados);
+  let melhor = null;
+  for (let i = 0; i < ps.length - 1; i++) {
+    const r = pertoDoTrecho(lugar, ps[i], ps[i + 1]);
+    if (!melhor || r.km < melhor.km) melhor = { ...r, i };
+  }
+  if (!melhor) return null;
+  const a = ps[melhor.i], b = ps[melhor.i + 1];
+  const min = a.min != null && b.min != null ? a.min + (b.min - a.min) * melhor.t : null;
+  return { km: melhor.km, i: melhor.i, t: melhor.t, a, b, min, paradas: ps };
+}
+
+export const MAX_KM_MINHA_PARADA = 0.3;
+
+// Ônibus (fora os porta a porta) que passam a até maxKm do lugar, com a hora estimada ali.
+export function onibusQuePassam(dados, lugar, maxKm = MAX_KM_MINHA_PARADA) {
+  const out = [];
+  for (const o of dados.onibus) {
+    if (o.porta || !o.paradas.length) continue;
+    const r = lugarNaRota(o, dados, lugar);
+    if (r && r.km <= maxKm) out.push({ o, ...r });
+  }
+  return out.sort((x, y) => (x.o.sentido < y.o.sentido ? -1 : x.o.sentido > y.o.sentido ? 1 : (x.min ?? 0) - (y.min ?? 0)));
+}
+
+// Copia os dados colocando "Minha parada" como mais um ponto na rota de cada ônibus que passa perto dela.
+// Assim busca, mapa, avisos e favoritos funcionam com ela sem mudar o resto do app.
+export function comMinhaParada(dados, minha, maxKm = MAX_KM_MINHA_PARADA) {
+  if (!minha || !dados) return dados;
+  const nome = minha.nome;
+  const novo = { ...dados, pontos: { ...dados.pontos, [nome]: { lat: minha.lat, lng: minha.lng, cidade: 'Minha parada', minha: true } } };
+  novo.onibus = dados.onibus.map((o) => {
+    if (o.porta || !o.paradas.length || o.paradas.includes(nome)) return o;
+    const r = lugarNaRota(o, dados, minha);
+    if (!r || r.km > maxKm) return o;
+    // seq: Ida = [p0..pn, MBRF]; Volta = [MBRF, p0..pn]. Inserir entre seq[i] e seq[i+1].
+    const pos = o.sentido === 'Ida' ? r.i + 1 : r.i;
+    const paradas = [...o.paradas.slice(0, pos), nome, ...o.paradas.slice(pos)];
+    return { ...o, paradas, ponto0: o.ponto0 ?? (o.paradas[0] || 'porta') };
+  });
+  return novo;
+}
+
+// Escolhe, entre os que passam na parada, o ônibus de ida e o de volta que combinam com o turno.
+export function onibusDoTurno(lista, turno) {
+  if (!turno) return { ida: null, volta: null };
+  const e = paraMin(turno.entrada), s = paraMin(turno.saida);
+  const dif = (a, b) => (((a - b) % 1440) + 1440) % 1440;
+  const idas = lista.filter((x) => x.o.sentido === 'Ida' && x.o.chegada)
+    .map((x) => ({ x, d: dif(e, paraMin(x.o.chegada)) })).filter((y) => y.d <= 120).sort((a, b) => a.d - b.d);
+  const voltas = lista.filter((x) => x.o.sentido === 'Volta')
+    .map((x) => ({ x, d: dif(paraMin(x.o.saida), s) })).filter((y) => y.d <= 120).sort((a, b) => a.d - b.d);
+  return { ida: idas[0] ? idas[0].x : null, volta: voltas[0] ? voltas[0].x : null };
 }

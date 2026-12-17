@@ -5,7 +5,8 @@
   "type": "module",
   "description": "Rotas Mr — horários e pontos dos ônibus da MR Transportes até a MBRF (app não oficial)",
   "scripts": {
-    "build": "node scripts/build.mjs"
+    "build": "node scripts/build.mjs",
+    "test": "node --test test/logica.test.mjs"
   },
   "dependencies": {
     "@capacitor/android": "9.2.0",
@@ -15,6 +16,7 @@
     "@capacitor/geolocation": "9.0.0",
     "@capacitor/local-notifications": "9.0.0",
     "@capacitor/preferences": "9.0.2",
+    "firebase": "^13.5.1",
     "maplibre-gl": "6.22.0"
   },
   "devDependencies": {

@@ -172,4 +172,40 @@ body:has(#aba-lembretes.ativa) { background: var(--escuro); }
 .grade { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 #toast { position: fixed; left: 16px; right: 16px; bottom: calc(80px + var(--baixo)); background: #1E1A18; color: #fff; border-radius: 14px; padding: 12px 14px; font-size: 14px; z-index: 30; box-shadow: 0 6px 20px #0004; }
 .maplibregl-ctrl-attrib { font-size: 10px; }
+/* Minha parada (modo escolher no mapa) */
+#mira { display: none; position: absolute; left: 50%; top: 40%; width: 40px; height: 52px; transform: translate(-50%, -100%); z-index: 2; pointer-events: none; filter: drop-shadow(0 3px 4px #0005); }
+body.escolhendo #mira { display: block; }
+body.escolhendo #aba-mapa .folha { max-height: 50%; }
+.mp-nome { display: block; font-size: 13px; font-weight: 700; color: var(--suave); margin: 4px 0 10px; }
+.mp-nome input { display: block; width: 100%; margin-top: 4px; border: 2px solid var(--linha); border-radius: 12px; padding: 10px; font-size: 16px; }
+.folha > .btn { width: 100%; }
+.det { display: flex; gap: 10px; align-items: center; background: #F7F1EB; border-radius: 12px; padding: 9px 11px; margin-top: 8px; font-size: 14px; }
+.det b { color: var(--vinho); }
+.det .h { font-size: 19px; font-weight: 800; color: var(--vinho); min-width: 62px; }
+.det.on { background: #FFF1E0; outline: 2px solid var(--laranja); }
+
+/* folgas */
+.dsem { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; margin: 4px 0; }
+.dsem button { border: 2px solid var(--linha); background: #FBF7F3; border-radius: 10px; padding: 10px 0; font-size: 13px; font-weight: 800; color: #5a4a40; min-height: 44px; }
+.dsem button.folga { background: var(--tinta); color: #fff; border-color: var(--tinta); }
+
+/* som do aviso */
+.som { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; border: 2px solid var(--linha); background: #fff; border-radius: 12px; padding: 10px; margin-top: 6px; font-size: 15px; min-height: 52px; }
+.som .r { width: 18px; height: 18px; border-radius: 50%; border: 2px solid #bbb; flex: none; }
+.som.on { border-color: var(--laranja); background: #FFF6EC; }
+.som.on .r { border: 6px solid var(--vermelho); }
+.som .tx { flex: 1; }
+.som small { display: block; color: var(--suave); font-size: 12px; font-weight: 400; }
+.autor { background: #FFF1E0; border-radius: 12px; padding: 10px 12px; font-size: 14px; color: #6a3200; margin-top: 8px; }
+
+/* sinal de chegada */
+.btn.sinal { width: 100%; background: linear-gradient(120deg, #0B8A4B, #18A957); color: #fff; font-size: 17px; min-height: 56px; margin-top: 8px; }
+.troca.vou { background: #FFF6D8; border-radius: 12px; padding: 10px 12px; color: #5a4300; align-items: flex-start; }
+.troca.vou small { font-size: 12px; }
+.feed { background: #E9F7EF; border-radius: 12px; padding: 9px 11px; margin: 8px 0; font-size: 13px; color: #0B5A32; }
+.feed b { color: #063d22; }
+.escuro .feed { background: #173d2a; color: #c9f0d9; }
+.escuro .feed b { color: #fff; }
+.sinalizado { color: #3ddc84; font-size: 12px; }
+
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

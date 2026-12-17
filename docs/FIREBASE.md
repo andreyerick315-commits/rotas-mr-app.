@@ -1,0 +1,46 @@
+# Ligar o "Sinalizar chegada" (Firebase)
+
+Sem isso o app funciona normalmente; só o bloco "Sinal de chegada" fica escondido.
+Tudo abaixo cabe no plano gratuito do Firebase (Spark), sem cartão. Os nomes dos menus podem mudar um pouco.
+
+## 1. Criar o projeto
+1. Entre em <https://console.firebase.google.com> com a sua conta Google.
+2. **Criar projeto** → nome `rotas-mr` → pode desligar o Google Analytics → Criar.
+
+## 2. Login anônimo
+**Criação → Authentication → Vamos começar → Método de login → Anônimo → Ativar → Salvar.**
+(Cada celular vira um usuário sem nome. Ninguém precisa criar conta.)
+
+## 3. Banco de dados
+1. **Criação → Firestore Database → Criar banco de dados**.
+2. Local: `southamerica-east1 (São Paulo)`.
+3. Modo de **produção**.
+4. Na aba **Regras**, apague tudo, cole o conteúdo do arquivo [`firestore.rules`](../firestore.rules) e toque em **Publicar**.
+
+## 4. Pegar a configuração do app web
+1. **Configurações do projeto (engrenagem) → Geral → Seus apps → ícone `</>` (Web)**.
+2. Apelido: `Rotas Mr` → Registrar app (não precisa do Hosting).
+3. Copie o bloco `const firebaseConfig = { ... }`.
+4. Mande esse bloco para quem cuida do código, ou cole em `src/firebase-config.js`
+   no lugar de `null` (veja o exemplo no próprio arquivo) e faça o commit na `main`.
+
+Esses valores **não são senha**: vão dentro de qualquer app web do Firebase.
+Quem protege os dados são as regras do passo 3.
+
+## 5. (Opcional) Apagar sinais velhos sozinho
+Cada sinal tem o campo `expira` (2 dias depois). No Firestore, **TTL → Criar política**:
+grupo de coleções `sinais`, campo `expira`. Se o Firebase pedir para ativar faturamento, pule este passo:
+sem ele os sinais só ficam guardados (é pouco espaço) e o app continua mostrando apenas os de hoje.
+
+## Se aparecer "Não consegui falar com o servidor dos sinais"
+- Confira se o login **Anônimo** está ativado (passo 2) e se as regras foram publicadas (passo 3).
+- Se o Firestore pedir um **índice** (`sinais`: `dia` + `chave`), o erro traz um link que cria o índice com um toque.
+
+## O que fica guardado
+- `colaboradores/{id}`: só a lista de ônibus que aquele celular marcou "Vou pegar". Sem nome.
+- `sinais/{id}`: ônibus, dia, ponto, posição arredondada (~1 m), horário e o nome que a pessoa
+  escreveu em Ajustes (vazio = "um colega"). Qualquer pessoa com o app consegue ler os sinais.
+
+## Limite atual
+Os sinais chegam enquanto o Rotas Mr está aberto ou em segundo plano.
+Com o app fechado, não chegam: isso exige notificação push (próxima etapa).

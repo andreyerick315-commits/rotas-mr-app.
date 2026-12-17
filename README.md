@@ -5,7 +5,12 @@ App Android (não oficial) para consultar os ônibus da MR Transportes até a MB
 - **Início:** pelo GPS, mostra os ônibus que passam perto de você, o ponto para pegar (ou descer, na volta) e a hora estimada.
 - **Mapa:** a rota do ônibus escolhido, o seu ponto e a MBRF.
 - **Lembretes:** aviso no celular antes de o ônibus passar (padrão: 20 min).
-- **Favoritos:** seus ônibus de sempre, Minha casa e Meu turno.
+- **Favoritos:** seus ônibus de sempre, Minha casa, Minha parada e Meu turno (com os 2 dias de folga).
+- **Minha parada:** marque no mapa o lugar onde você pega o ônibus, mesmo fora da lista de pontos. O app acha os ônibus que passam ali (até 300 m da rota) e estima a hora.
+- **Som do aviso:** som de notificação, um toque de alarme do celular ou um áudio seu.
+- **Sinalizar chegada:** quem está no ônibus avisa onde ele está; quem marcou "Vou pegar este ônibus" recebe. Precisa do Firebase configurado: [docs/FIREBASE.md](docs/FIREBASE.md).
+
+Criado por **Andrey Erick**.
 
 ## Baixar
 

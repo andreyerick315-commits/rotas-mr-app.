@@ -2,7 +2,7 @@ name: Gerar APK do Rotas Mr
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'novidades-**']
     paths-ignore:
       - 'data/**'
       - 'README.md'
@@ -36,6 +36,9 @@ jobs:
       - name: Instalar dependências
         run: npm ci
 
+      - name: Testar a lógica
+        run: npm test
+
       - name: Montar as telas (www)
         run: npm run build
 
@@ -51,7 +54,16 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon --stacktrace
 
+      # Fora da main: só guarda o APK para teste (não vira a versão que os colegas baixam).
+      - name: Guardar APK de teste
+        if: github.ref != 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: RotasMr-teste
+          path: android/app/build/outputs/apk/release/app-release.apk
+
       - name: Publicar a versão (link fixo para baixar)
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
