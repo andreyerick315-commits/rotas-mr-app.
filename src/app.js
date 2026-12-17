@@ -164,7 +164,7 @@ function renderLugar() {
 
 function renderForm() {
   document.querySelectorAll('[data-sentido]').forEach((b) => b.classList.toggle('on', b.dataset.sentido === S.sentido));
-  $('rot-hora').textContent = S.sentido === 'Ida' ? 'CHEGAR NA BRF ATÉ' : 'SAIO DA BRF ÀS';
+  $('rot-hora').textContent = S.sentido === 'Ida' ? 'CHEGAR NA MBRF ATÉ' : 'SAIO DA MBRF ÀS';
   $('hora').value = L.hhmm(S.horaMin);
   const hoje = L.soDia(new Date());
   const dif = Math.round((S.data - hoje) / 86400000);
@@ -294,7 +294,7 @@ function desenharRota() {
       const d = document.createElement('div');
       const meu = sel.parada && p.nome === sel.parada.nome;
       d.className = 'pt' + (p.brf ? ' brf' : '') + (meu ? ' meu' : '');
-      if (p.brf) d.textContent = 'BRF';
+      if (p.brf) d.textContent = 'MBRF';
       d.title = p.nome;
       if (meu || p.brf) {
         const r = document.createElement('span'); r.className = 'rot'; r.textContent = p.brf ? '' : p.nome; if (!p.brf) d.appendChild(r);
@@ -319,7 +319,7 @@ function renderMapa() {
   const lugar = lugarAtual();
   const ida = S.sentido === 'Ida';
   $('mapa-busca').innerHTML = lugar
-    ? (ida ? `${icone('pin')}${esc(lugar.rotulo === 'Minha casa' ? 'Minha casa' : perto(lugar))} → BRF · ${L.hhmm(S.horaMin)}` : `${icone('pin')}BRF → ${esc(lugar.rotulo === 'Minha casa' ? 'Minha casa' : perto(lugar))} · ${L.hhmm(S.horaMin)}`)
+    ? (ida ? `${icone('pin')}${esc(lugar.rotulo === 'Minha casa' ? 'Minha casa' : perto(lugar))} → MBRF · ${L.hhmm(S.horaMin)}` : `${icone('pin')}MBRF → ${esc(lugar.rotulo === 'Minha casa' ? 'Minha casa' : perto(lugar))} · ${L.hhmm(S.horaMin)}`)
     : `${icone('pin')}Procurando você…`;
   const f = $('folha');
   if (!sel) {
@@ -329,9 +329,9 @@ function renderMapa() {
     const vIda = o.sentido === 'Ida';
     const falta = Math.round((base - new Date()) / 60000);
     const cont = falta >= 0 && falta < 24 * 60 ? `<div class="cont"><b>${falta < 60 ? falta : L.duracao(falta)}</b><small>${falta < 60 ? 'min' : ''}</small></div>` : '';
-    const tit = vIda ? `PRÓXIMO ÔNIBUS · PONTO ${esc((parada && parada.nome) || '').toUpperCase()}` : 'VOLTA · SAI DA BRF';
+    const tit = vIda ? `PRÓXIMO ÔNIBUS · PONTO ${esc((parada && parada.nome) || '').toUpperCase()}` : 'VOLTA · SAI DA MBRF';
     const hora = vIda ? (parada && parada.min != null ? L.hhmm(parada.min) : o.saida) : o.saida;
-    const sub = vIda ? `${nomeDia(sel.data)} · ônibus das ${o.saida} · chega na BRF ${o.chegada}`
+    const sub = vIda ? `${nomeDia(sel.data)} · ônibus das ${o.saida} · chega na MBRF ${o.chegada}`
       : `${nomeDia(sel.data)} · ${parada ? `desça no ${esc(parada.nome)}${parada.min != null ? ` ~${L.hhmm(parada.min)}` : ''}` : 'porta a porta'}`;
     const outros = (S.resultado ? S.resultado.itens : []).filter((it) => !(chaveOnibus(it.o) === S.sel.chave && (it.parada ? it.parada.nome : null) === S.sel.parada));
     f.innerHTML = `<div class="alca"></div>
@@ -365,12 +365,12 @@ function textoAviso(o, parada, antes) {
   if (o.sentido === 'Ida') {
     return {
       title: `🚌 Ônibus das ${o.saida} em ${antes} min`,
-      body: `Passa no ponto ${parada ? parada.nome : ''}${parada && parada.min != null ? ` por volta das ${L.hhmm(parada.min)}` : ''}. Chega na BRF ${o.chegada}.`,
+      body: `Passa no ponto ${parada ? parada.nome : ''}${parada && parada.min != null ? ` por volta das ${L.hhmm(parada.min)}` : ''}. Chega na MBRF ${o.chegada}.`,
     };
   }
   return {
     title: `🚌 Volta das ${o.saida} em ${antes} min`,
-    body: `Sai da BRF às ${o.saida}.${parada ? ` Desça no ${parada.nome}${parada.min != null ? ` (~${L.hhmm(parada.min)})` : ''}.` : ' Porta a porta.'}`,
+    body: `Sai da MBRF às ${o.saida}.${parada ? ` Desça no ${parada.nome}${parada.min != null ? ` (~${L.hhmm(parada.min)})` : ''}.` : ' Porta a porta.'}`,
   };
 }
 async function agendar(lista) {
@@ -456,7 +456,7 @@ function renderLembretes() {
     const grande = falta >= 0 && falta < 24 * 60 ? `${falta < 60 ? falta : L.duracao(falta)}<span>${falta < 60 ? ' min' : ''}</span>` : `<span class="dia">${esc(nomeDia(alvo.data))}</span>`;
     hero = `<h1>${ida ? 'Seu ônibus passa em' : 'Sua volta sai em'}</h1>
       <div class="k"><div class="num">${falta < 0 ? '<span class="dia">já passou</span>' : grande}</div>
-      <div class="info">${ida ? `Ponto <b>${esc(parada ? parada.nome : '')}</b> · ${parada && parada.min != null ? L.hhmm(parada.min) : o.saida}<br>Ônibus das ${o.saida} · chega na BRF ${o.chegada}` : `Sai da BRF às <b>${o.saida}</b><br>${parada ? `Desça no ${esc(parada.nome)}${parada.min != null ? ` ~${L.hhmm(parada.min)}` : ''}` : 'Porta a porta'}`}</div></div>`;
+      <div class="info">${ida ? `Ponto <b>${esc(parada ? parada.nome : '')}</b> · ${parada && parada.min != null ? L.hhmm(parada.min) : o.saida}<br>Ônibus das ${o.saida} · chega na MBRF ${o.chegada}` : `Sai da MBRF às <b>${o.saida}</b><br>${parada ? `Desça no ${esc(parada.nome)}${parada.min != null ? ` ~${L.hhmm(parada.min)}` : ''}` : 'Porta a porta'}`}</div></div>`;
     const jaTem = S.lembretes.some((l) => l.chave === chaveOnibus(o) && l.parada === (parada ? parada.nome : null) && l.base === base.toISOString());
     const fav = S.favs.find((f) => f.chave === chaveOnibus(o) && f.parada === (parada ? parada.nome : null));
     botoes = `<button class="btn vermelho" data-acao="avisar-sel" ${jaTem || falta < 0 ? 'disabled' : ''}>${icone('sino')}${jaTem ? `Aviso marcado (${S.cfg.aviso} min antes)` : `Me avisar ${S.cfg.aviso} min antes`}</button>
@@ -533,7 +533,7 @@ function abrirAjustes() {
     <h3>Compartilhar o app</h3>
     <button class="btn claro" data-acao="zap-app">${icone('zap')}Mandar o Rotas Mr no WhatsApp</button>
     <h3>Sobre</h3>
-    <p class="mini">Rotas Mr ${esc(S.versaoApp)} é um app <b>não oficial</b>, feito por colaboradores para consultar os horários da MR Transportes até a BRF (MBRF). Horários da planilha da MR; a hora em cada ponto é estimada. ${esc(S.dados.feriados_fonte || '')}</p>
+    <p class="mini">Rotas Mr ${esc(S.versaoApp)} é um app <b>não oficial</b>, feito por colaboradores para consultar os horários da MR Transportes até a MBRF. Horários da planilha da MR; a hora em cada ponto é estimada. ${esc(S.dados.feriados_fonte || '')}</p>
     <p class="mini">Mapa: OpenFreeMap · © OpenMapTiles · dados © colaboradores do OpenStreetMap.</p>
   </div>`;
   $('ajustes').hidden = false;
@@ -557,9 +557,9 @@ function mensagem(o, paradaNome) {
   const p = L.paradasComHora(o, S.dados).find((x) => x.nome === paradaNome) || null;
   const dias = L.diasTexto(o);
   if (o.sentido === 'Ida') {
-    return `🚌 Pega o ônibus das ${o.saida} da MR no ponto ${paradaNome || ''}${p && p.min != null ? ` (passa ~${L.hhmm(p.min)})` : ''}. Chega na BRF ${o.chegada}. Roda ${dias}.\n\nBaixe o Rotas Mr: ${LINK_APP}`;
+    return `🚌 Pega o ônibus das ${o.saida} da MR no ponto ${paradaNome || ''}${p && p.min != null ? ` (passa ~${L.hhmm(p.min)})` : ''}. Chega na MBRF ${o.chegada}. Roda ${dias}.\n\nBaixe o Rotas Mr: ${LINK_APP}`;
   }
-  return `🚌 Volta das ${o.saida} da MR saindo da BRF. ${paradaNome ? `Desce no ${paradaNome}${p && p.min != null ? ` (~${L.hhmm(p.min)})` : ''}` : 'Porta a porta'}. Roda ${dias}.\n\nBaixe o Rotas Mr: ${LINK_APP}`;
+  return `🚌 Volta das ${o.saida} da MR saindo da MBRF. ${paradaNome ? `Desce no ${paradaNome}${p && p.min != null ? ` (~${L.hhmm(p.min)})` : ''}` : 'Porta a porta'}. Roda ${dias}.\n\nBaixe o Rotas Mr: ${LINK_APP}`;
 }
 const zap = (txt) => abrirLink('https://wa.me/?text=' + encodeURIComponent(txt));
 
@@ -661,7 +661,7 @@ async function aoClicar(ev) {
       await pref.set('cfg', S.cfg); await reagendarFavoritos(); fecharAjustes(); renderTudo(); toast('Ajustes salvos.'); break;
     }
     case 'atualizar': await atualizarDados(true); if (!$('ajustes').hidden) abrirAjustes(); break;
-    case 'zap-app': zap(`🚌 Rotas Mr: horários e pontos dos ônibus da MR até a BRF, com aviso antes de o ônibus passar.\nBaixe aqui (Android): ${LINK_APP}`); break;
+    case 'zap-app': zap(`🚌 Rotas Mr: horários e pontos dos ônibus da MR até a MBRF, com aviso antes de o ônibus passar.\nBaixe aqui (Android): ${LINK_APP}`); break;
     default: break;
   }
 }

@@ -67,7 +67,7 @@ export function ponto(dados, nome) {
 
 // Paradas em ordem com a hora estimada (o tempo da viagem é repartido pela distância entre os pontos).
 export function paradasComHora(o, dados) {
-  const brf = { nome: 'BRF', lat: dados.brf.lat, lng: dados.brf.lng, brf: true };
+  const brf = { nome: 'MBRF', lat: dados.brf.lat, lng: dados.brf.lng, brf: true };
   const pts = o.paradas.map((n) => ponto(dados, n)).filter(Boolean);
   const seq = o.sentido === 'Ida' ? [...pts, brf] : [brf, ...pts];
   const s = paraMin(o.saida), c = paraMin(o.chegada);
@@ -94,7 +94,7 @@ export function lugarMaisPerto(dados, lugar) {
 }
 
 // Busca os ônibus para o lugar, sentido, dia e hora.
-// Ida: hora = quando quer chegar na BRF. Volta: hora = quando sai da BRF.
+// Ida: hora = quando quer chegar na MBRF. Volta: hora = quando sai da MBRF.
 export function buscar({ dados, sentido, lugar, data, horaMin, janela = 90, maxKm = 1.5 }) {
   const itens = [];
   let maisPerto = null;
@@ -134,7 +134,7 @@ export function relacaoTexto(item, sentido) {
   return d <= 720 ? `sai ${duracao(d)} depois do seu horário` : `sai ${duracao(1440 - d)} antes do seu horário`;
 }
 
-// Momento base do aviso: Ida = quando passa no ponto; Volta = quando sai da BRF.
+// Momento base do aviso: Ida = quando passa no ponto; Volta = quando sai da MBRF.
 export function minutoDoAviso(o, nomeParada, dados) {
   if (o.sentido === 'Volta') return paraMin(o.saida);
   const p = paradasComHora(o, dados).find((x) => x.nome === nomeParada);

@@ -1,10 +1,10 @@
 {
- "versao": "2026-12-17.1",
+ "versao": "2026-12-17.2",
  "atualizado": "17/12/2026",
  "fonte": "Planilha \"ROTA MR TRANSPORTE – Novas Escalas (revisadas)\"; localização dos pontos conferida pelo usuário e pelo Google Maps.",
  "feriados_fonte": "Feriados nacionais, Data Magna de PE (Lei 16.241/2017) e feriados municipais de Vitória de Santo Antão pela lista oficial do TJPE (atualizada em 14/01/2026). Facultativos: a MR pode ou não rodar.",
  "brf": {
-  "nome": "BRF (MBRF)",
+  "nome": "MBRF",
   "lat": -8.0941575,
   "lng": -35.2571172
  },

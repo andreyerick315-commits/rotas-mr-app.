@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Rotas Mr — horários e pontos dos ônibus da MR Transportes até a BRF (app não oficial)",
+  "description": "Rotas Mr — horários e pontos dos ônibus da MR Transportes até a MBRF (app não oficial)",
   "scripts": {
     "build": "node scripts/build.mjs"
   },

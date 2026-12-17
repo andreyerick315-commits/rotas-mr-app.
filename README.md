@@ -1,9 +1,9 @@
 # Rotas Mr
 
-App Android (não oficial) para consultar os ônibus da MR Transportes até a BRF (MBRF), em Vitória de Santo Antão.
+App Android (não oficial) para consultar os ônibus da MR Transportes até a MBRF, em Vitória de Santo Antão.
 
 - **Início:** pelo GPS, mostra os ônibus que passam perto de você, o ponto para pegar (ou descer, na volta) e a hora estimada.
-- **Mapa:** a rota do ônibus escolhido, o seu ponto e a BRF.
+- **Mapa:** a rota do ônibus escolhido, o seu ponto e a MBRF.
 - **Lembretes:** aviso no celular antes de o ônibus passar (padrão: 20 min).
 - **Favoritos:** seus ônibus de sempre, Minha casa e Meu turno.
 
