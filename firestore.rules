@@ -102,6 +102,32 @@ service cloud.firestore {
       allow delete: if logado() && request.auth.uid == uid;
     }
 
+    // Chat do ônibus. Escreve quem tem acesso, marcou "Vou pegar" nele e não está bloqueado.
+    // Depois que o ônibus chega ("fim"), qualquer aparelho com acesso pode apagar.
+    match /mensagens/{id} {
+      allow read: if temAcesso();
+      allow create: if temAcesso()
+        && !exists(/databases/$(database)/documents/bloqueados/$(request.auth.uid))
+        && d().keys().hasOnly(['uid', 'chave', 'dia', 'texto', 'nome', 'quando', 'fim'])
+        && d().uid == request.auth.uid
+        && d().chave is string && d().chave.size() <= 80
+        && d().chave in get(/databases/$(database)/documents/colaboradores/$(request.auth.uid)).data.onibus
+        && d().dia is string && d().dia.size() == 10
+        && d().texto is string && d().texto.size() >= 1 && d().texto.size() <= 300
+        && d().nome is string && d().nome.size() <= 40
+        && d().quando == request.time
+        && d().fim is timestamp && d().fim > request.time && d().fim < request.time + duration.value(8, 'h');
+      allow update: if false;
+      allow delete: if logado() && (resource.data.uid == request.auth.uid || ehAdmin()
+        || (temAcesso() && resource.data.fim < request.time));
+    }
+
+    // Quem o administrador bloqueou no chat.
+    match /bloqueados/{uid} {
+      allow get: if logado() && (request.auth.uid == uid || ehAdmin());
+      allow list, write: if ehAdmin();
+    }
+
     // "Chegou": hora em que o ônibus chegou num ponto. Um registro por pessoa, ônibus, ponto e dia.
     // O minuto tem que bater com a hora do servidor (Recife, UTC-3), com 2 min de folga.
     match /registros/{id} {

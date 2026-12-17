@@ -33,6 +33,7 @@ const S = {
   dadosBase: null, minha: null, escolhendo: false, folgasEdit: null,
   erros: null, errosPendentes: [], reporte: null,
   fixo: null, comp: null, aoVivo: [], avisouChegando: {}, marcadorVivo: null, tour: null,
+  msgs: [], chatAberto: null, lidas: {}, ultimaMsg: 0, versaoNova: null,
   paradaOnibus: {}, paradasProprias: [], escolhendoChave: null, acesso: false, admin: false, regs: {}, codigos: null, codigoNovo: null, ultimaChegada: {},
   nome: '', vou: [], sinais: [], sinalOn: false, sinalErro: false, contagem: {}, ultimoSinal: 0, vistos: new Set(), pararOuvir: null,
 };
@@ -258,7 +259,7 @@ function renderResultado() {
   const el = $('resultado');
   if (!S.dados) return;
   const lugar = lugarAtual();
-  const banner = blocoFixo() + bannerDia();
+  const banner = blocoAtualizacao(true) + blocoFixo() + bannerDia();
   if (!lugar) {
     S.resultado = null;
     el.innerHTML = banner + `<div class="vazio">${S.sentido === 'Volta' && !S.casa ? 'Salve a Minha casa ou use "Onde estou agora" para ver os ônibus de volta.' : 'Assim que o GPS achar você, os ônibus aparecem aqui.'}</div>`;
@@ -486,7 +487,7 @@ function abrirEscolha(chave = null) {
     if (S.mapaPronto) ir(); else S.mapa.once('load', ir);
   });
 }
-function sairEscolha() { S.escolhendo = false; S.escolhendoChave = null; document.body.classList.remove('escolhendo'); soltarMapa(); renderMapa(); }
+function sairEscolha() { $('folha').dataset.modo = ''; S.escolhendo = false; S.escolhendoChave = null; document.body.classList.remove('escolhendo'); soltarMapa(); renderMapa(); }
 function soltarMapa() { folgaMapa = -1; if (S.mapa && S.mapaPronto) S.mapa.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); }
 function renderFolhaEscolha() {
   if (!S.escolhendo) return;
@@ -512,15 +513,25 @@ function renderFolhaEscolha() {
   const nomeBotao = turno.ida || turno.volta
     ? `Salvar e usar ${[turno.ida && `a ida das ${turno.ida.o.saida}`, turno.volta && `a volta das ${turno.volta.o.saida}`].filter(Boolean).join(' e ')}`
     : 'Salvar minha parada';
-  f.innerHTML = `<div class="alca"></div>
+  montarFolhaEscolha(f, 'minha', `<div class="alca"></div>
     <h3 style="margin-top:0">Minha parada</h3>
-    <label class="mp-nome">Nome (ex.: Esquina da padaria)<input id="mp-nome" maxlength="30" value="${esc(S.mpNome || '')}" placeholder="Minha parada"></label>
-    <button class="btn claro" data-acao="mp-aqui">${icone('alvo')}Usar onde estou agora</button>
-    ${info}
-    <div class="botoes"><button class="btn vermelho" data-acao="mp-salvar" ${lista.length ? '' : 'disabled'}>${esc(nomeBotao)}</button></div>
-    <div class="botoes"><button class="btn claro" data-acao="mp-cancelar">Cancelar</button>${S.minha ? '<button class="btn claro" data-acao="mp-apagar">Apagar minha parada</button>' : ''}</div>
+    <label class="mp-nome">Nome (ex.: Esquina da padaria)<input id="mp-nome" maxlength="30" value="${esc(S.mpNome || '')}" placeholder="Minha parada" enterkeyhint="done"></label>
+    <button class="btn claro" data-acao="mp-aqui">${icone('alvo')}Usar onde estou agora</button>`,
+  `${info}
+    <div class="botoes"><button class="btn vermelho" data-acao="mp-salvar" ${lista.length ? '' : 'disabled'}>${esc(nomeBotao)}</button></div>`,
+  `<div class="botoes"><button class="btn claro" data-acao="mp-cancelar">Cancelar</button>${S.minha ? '<button class="btn claro" data-acao="mp-apagar">Apagar minha parada</button>' : ''}</div>
     ${!S.turno ? '<p class="mini">Salve seu turno em Ajustes para o app escolher sozinho o ônibus certo.</p>' : ''}
-    <p class="mini">A hora é estimada pela distância entre os pontos, e a rota é a linha reta entre eles (como no mapa). Confira no primeiro dia.</p>`;
+    <p class="mini">A hora é estimada pela distância entre os pontos, e a rota é a linha reta entre eles (como no mapa). Confira no primeiro dia.</p>`);
+}
+// Monta a folha do "escolher parada". Se ela já está na tela, troca só a parte que muda (#mp-din):
+// recriar o campo do nome fecharia o teclado (o mapa se mexe quando o teclado abre e redesenha a folha).
+function montarFolhaEscolha(f, modo, topo, din, rodape) {
+  const din0 = f.querySelector('#mp-din');
+  if (f.dataset.modo === modo && din0) { din0.innerHTML = din; }
+  else {
+    f.dataset.modo = modo;
+    f.innerHTML = `${topo}<div id="mp-din">${din}</div>${rodape}`;
+  }
   ajustarMira();
 }
 // Parada própria de UM ônibus.
@@ -536,15 +547,14 @@ function renderFolhaEscolhaOnibus() {
     : !c ? '<div class="vazio">Não consegui o mapa nem sua localização.</div>'
     : ok ? `<div class="det on"><span class="h">~${r.min != null ? L.hhmm(r.min) : '--'}</span><div>${o.sentido === 'Ida' ? 'Passa aqui' : 'Chega aqui'} · a ${Math.round(r.km * 1000)} m da rota<br><small class="mini">entre ${esc(nomeP(r.a))} e ${esc(nomeP(r.b))}</small></div></div>`
     : `<div class="faixa facultativo">O ônibus das ${o.saida} não passa a até ${Math.round(L.MAX_KM_MINHA_PARADA * 1000)} m daqui${r ? ` (está a ${Math.round(r.km * 1000)} m)` : ''}. Arraste para perto da linha vermelha.</div>`;
-  f.innerHTML = `<div class="alca"></div>
+  montarFolhaEscolha(f, 'onibus:' + S.escolhendoChave, `<div class="alca"></div>
     <h3 style="margin-top:0">Onde eu ${o && o.sentido === 'Volta' ? 'desço do' : 'pego o'} ônibus das ${o ? o.saida : ''}</h3>
-    <label class="mp-nome">Nome do lugar<input id="mp-nome" maxlength="30" value="${esc(S.mpNome || '')}" placeholder="Ex.: Esquina da padaria"></label>
-    <button class="btn claro" data-acao="mp-aqui">${icone('alvo')}Usar onde estou agora</button>
-    ${info}
-    <div class="botoes"><button class="btn vermelho" data-acao="mp-salvar" ${ok ? '' : 'disabled'}>Salvar para este ônibus</button></div>
-    <div class="botoes"><button class="btn claro" data-acao="mp-cancelar">Cancelar</button></div>
-    <p class="mini">Vale só para este ônibus. A hora é estimada pela distância entre os pontos.</p>`;
-  ajustarMira();
+    <label class="mp-nome">Nome do lugar<input id="mp-nome" maxlength="30" value="${esc(S.mpNome || '')}" placeholder="Ex.: Esquina da padaria" enterkeyhint="done"></label>
+    <button class="btn claro" data-acao="mp-aqui">${icone('alvo')}Usar onde estou agora</button>`,
+  `${info}
+    <div class="botoes"><button class="btn vermelho" data-acao="mp-salvar" ${ok ? '' : 'disabled'}>Salvar para este ônibus</button></div>`,
+  `<div class="botoes"><button class="btn claro" data-acao="mp-cancelar">Cancelar</button></div>
+    <p class="mini">Vale só para este ônibus. A hora é estimada pela distância entre os pontos.</p>`);
 }
 async function salvarParadaOnibus() {
   const chave = S.escolhendoChave;
@@ -577,7 +587,8 @@ function ajustarMira() {
   const caixa = $('aba-mapa').getBoundingClientRect().height;
   const topo = 70;
   $('mira').style.top = `${topo + (caixa - topo - folha) / 2}px`;
-  if (S.mapa && S.mapaPronto && Math.abs(folha - folgaMapa) > 8) {
+  const digitando = document.activeElement && document.activeElement.id === 'mp-nome';
+  if (S.mapa && S.mapaPronto && !digitando && Math.abs(folha - folgaMapa) > 8) {
     folgaMapa = folha;
     S.mapa.setPadding({ top: topo, bottom: folha, left: 0, right: 0 });
   }
@@ -662,6 +673,7 @@ function blocoSinal(sel) {
   const rodando = onibusRodandoAgora(sel.o);
   return `<h3>Sinal de chegada</h3>
     <label class="troca vou"><input type="checkbox" data-acao="vou" ${vou ? 'checked' : ''}><span><b>Vou pegar este ônibus</b><br><small>Recebo os sinais de chegada dele${typeof cont === 'number' ? ` · ${cont} ${cont === 1 ? 'colega marcou' : 'colegas marcaram'}` : ''}</small></span></label>
+    ${vou ? `<button class="btn chat" data-acao="chat-abrir">💬 Chat do ônibus${typeof cont === 'number' ? ` · ${cont} ${cont === 1 ? 'pessoa' : 'pessoas'}` : ''}${naoLidas(chave) ? ` · <b>${naoLidas(chave)} nova${naoLidas(chave) > 1 ? 's' : ''}</b>` : ''}</button>` : '<p class="mini">Marque "Vou pegar" para entrar no chat deste ônibus.</p>'}
     ${rodando ? `${estouNele(chave) ? '' : '<button class="btn chegou azul2" data-acao="embarquei">🚌 Estou no ônibus</button>'}
       <button class="btn chegou" data-acao="chegou">⏱ Chegou! (estou no ponto)</button>
       <p class="mini">Toque quando o ônibus parar no seu ponto${sel.parada ? ` (${esc(sel.parada.nome)})` : ''}. Grava a hora e avisa quem marcou "Vou pegar". Só vale perto do ponto.</p>
@@ -783,13 +795,14 @@ function blocoReal(sel) {
 async function alternarVou(chave, ligar) {
   S.vou = ligar ? [...new Set([...S.vou, chave])] : S.vou.filter((k) => k !== chave);
   await pref.set('vou', S.vou);
+  renderMapa(); // mostra na hora; a internet vem depois
   if (ligar) await permissaoAvisos();
   try {
     await Sinal.salvarVou(S.vou);
     S.contagem[chave] = await Sinal.contar(chave);
+    toast(ligar ? 'Pronto: você recebe os sinais e entra no chat deste ônibus.' : 'Você saiu deste ônibus (sinais e chat).');
   } catch { toast('Sem internet: salvo no celular, envio quando voltar.'); }
-  toast(ligar ? 'Você vai receber os sinais de chegada deste ônibus.' : 'Não vai mais receber os sinais deste ônibus.');
-  reouvir(); renderMapa();
+  reouvir(); reouvirChat(); renderMapa();
 }
 
 // ---------------------------------------------------------------- Avisos
@@ -1189,6 +1202,143 @@ function desenharVivo() {
   S.marcadorVivo.getElement().innerHTML = `<i>🚌</i><span>ao vivo · ${ha < 1 ? 'agora' : `há ${ha} min`}</span>`;
 }
 
+// ---------------------------------------------------------------- Chat do ônibus
+const fimDoChat = (o) => { const f = fimDaViagem(o); const d = L.soDia(new Date()); return new Date(d.getTime() + (f + 15) * 60000); };
+const msgsDe = (chave) => S.msgs.filter((m) => m.chave === chave && m.dia === hojeChave() && (!m.fim || m.fim > new Date()));
+const naoLidas = (chave) => msgsDe(chave).filter((m) => m.uid !== S.meuUid && m.quando.getTime() > (S.lidas[chave] || 0)).length;
+let chatOuvindo = '';
+let pararChat = null;
+async function reouvirChat() {
+  if (!Sinal.ATIVO || !S.acesso) return;
+  const chaves = S.vou.slice(0, 30);
+  const id = hojeChave() + '|' + chaves.join(',');
+  if (id === chatOuvindo) return;
+  chatOuvindo = id;
+  if (pararChat) { pararChat(); pararChat = null; }
+  if (!chaves.length) { S.msgs = []; return; }
+  try {
+    pararChat = await Sinal.ouvirChat(chaves, hojeChave(), (lista, novas) => {
+      if (lista === null) { chatOuvindo = ''; return; }
+      S.msgs = lista;
+      for (const m of novas) avisarMensagem(m);
+      if (S.chatAberto) renderChat(); else if (S.aba === 'mapa' && !S.escolhendo) renderMapa();
+    });
+  } catch { chatOuvindo = ''; }
+}
+async function avisarMensagem(m) {
+  if (m.uid === S.meuUid || (S.chatAberto === m.chave) || Date.now() - S.ultimaMsg < 20000) return;
+  S.ultimaMsg = Date.now();
+  const o = acharOnibus(m.chave); if (!o) return;
+  await agendar([{ nid: ID_SINAL0 + 8998, chave: m.chave, parada: null, quando: new Date(Date.now() + 1000).toISOString(),
+    title: `💬 ${o.sentido} das ${o.saida}`, body: `${m.nome || 'Um colega'}: ${m.texto}`.slice(0, 120) }]);
+}
+function abrirChat(chave) {
+  S.chatAberto = chave;
+  $('chat').hidden = false;
+  renderChat(true);
+}
+function fecharChat() { if (S.chatAberto) { S.lidas[S.chatAberto] = Date.now(); pref.set('lidas', S.lidas); } S.chatAberto = null; $('chat').hidden = true; $('chat').innerHTML = ''; if (S.aba === 'mapa') renderMapa(); }
+function renderChat(primeira = false) {
+  const chave = S.chatAberto; if (!chave) return;
+  const o = acharOnibus(chave); if (!o) { fecharChat(); return; }
+  const el = $('chat');
+  const fim = fimDoChat(o);
+  const acabou = new Date() > fim;
+  // avisos do app (sinais, chegou, ao vivo) entram na conversa, sem gravar nada a mais
+  const autos = S.sinais.filter((x) => x.chave === chave && x.dia === hojeChave())
+    .map((x) => ({ auto: true, quando: x.quando, texto: x.ponto.startsWith('chegou') ? `⏱ ${x.ponto}` : `📡 o ônibus está ${x.ponto}` }));
+  const v = vivoDe(chave);
+  if (v) autos.push({ auto: true, quando: v.quando, texto: `📡 ao vivo: o ônibus está ${v.ponto}` });
+  const todas = [...msgsDe(chave), ...autos].sort((a, b) => a.quando - b.quando);
+  const linhas = todas.map((m) => {
+    if (m.auto) return `<div class="msg-auto">${esc(hhmmDe(m.quando))} · ${esc(m.texto)}</div>`;
+    const minha = m.uid === S.meuUid;
+    return `<div class="msg ${minha ? 'minha' : ''}" data-acao="msg-menu" data-id="${m.id}">
+      <b>${esc(minha ? 'Você' : m.nome || 'Um colega')}</b><div>${esc(m.texto)}</div><small>${hhmmDe(m.quando)}</small></div>`;
+  }).join('');
+  const texto0 = $('chat-texto') ? $('chat-texto').value : '';
+  const foco = document.activeElement && document.activeElement.id === 'chat-texto';
+  el.innerHTML = `<div class="chat-tela" role="dialog" aria-label="Chat do ônibus">
+    <div class="chat-topo"><button class="ic-btn branco" data-acao="chat-fechar" aria-label="Voltar">←</button>
+      <div><b>💬 ${o.sentido} das ${o.saida}</b><small>${typeof S.contagem[chave] === 'number' ? `${S.contagem[chave]} pessoas · ` : ''}o chat apaga quando o ônibus chega ${o.sentido === 'Ida' ? 'na MBRF' : 'no fim da rota'} (~${L.hhmm(fimDaViagem(o) % 1440)})</small></div></div>
+    <div class="chat-lista" id="chat-lista">${linhas || '<div class="msg-auto">Ninguém escreveu ainda hoje. Dê bom dia! 👋</div>'}
+      <div class="msg-auto">Seja respeitoso. Toque numa mensagem para denunciar. O administrador pode apagar mensagens.</div></div>
+    ${acabou ? '<div class="chat-fim">O ônibus já chegou: o chat de hoje foi encerrado.</div>'
+      : `<div class="chat-campo"><input id="chat-texto" maxlength="300" placeholder="Escreva uma mensagem…" enterkeyhint="send" autocomplete="off">
+        <button class="chat-enviar" data-acao="chat-enviar" aria-label="Enviar">➤</button></div>`}
+  </div>`;
+  if ($('chat-texto')) { $('chat-texto').value = texto0; if (foco) $('chat-texto').focus(); }
+  const lista = $('chat-lista'); lista.scrollTop = lista.scrollHeight;
+  S.lidas[chave] = Date.now(); pref.set('lidas', S.lidas);
+  if (primeira && S.contagem[chave] === undefined) Sinal.contar(chave).then((n) => { S.contagem[chave] = n; if (S.chatAberto === chave) renderChat(); }).catch(() => {});
+}
+let ultimoEnvio = 0;
+async function enviarChat() {
+  const chave = S.chatAberto; const o = chave && acharOnibus(chave); if (!o) return;
+  const t = ($('chat-texto').value || '').trim().replace(/\s+/g, ' ');
+  if (!t) return;
+  if (Date.now() - ultimoEnvio < 10000) { toast('Espere uns segundos entre uma mensagem e outra.'); return; }
+  ultimoEnvio = Date.now();
+  $('chat-texto').value = '';
+  try { await Sinal.enviarMensagem({ chave, dia: hojeChave(), texto: t, nome: S.nome, fim: fimDoChat(o) }); }
+  catch (e) {
+    if (e && e.code === 'permission-denied') {
+      if ($('chat-texto')) $('chat-texto').value = t; ultimoEnvio = 0;
+      toast('Você não pode escrever neste chat (marque "Vou pegar" ou fale com o administrador).');
+    } else toast('Sem internet agora: a mensagem vai sozinha quando a conexão voltar.'); // o Firestore guarda e reenvia
+  }
+}
+function menuMensagem(id) {
+  const m = S.msgs.find((x) => x.id === id); if (!m) return;
+  const minha = m.uid === S.meuUid;
+  $('ajustes').innerHTML = `<div class="painel pergunta" role="dialog" aria-label="Mensagem">
+    <h2>Mensagem</h2><p>"${esc(m.texto)}" — ${esc(minha ? 'você' : m.nome || 'um colega')}</p>
+    ${minha || S.admin ? `<button class="btn claro" data-acao="msg-apagar" data-id="${id}">🗑 Apagar mensagem</button>` : ''}
+    ${!minha ? `<button class="btn claro" data-acao="msg-denunciar" data-id="${id}">🚩 Denunciar</button>` : ''}
+    ${S.admin && !minha ? `<button class="btn claro" data-acao="msg-bloquear" data-id="${id}">⛔ Bloquear esta pessoa no chat</button>` : ''}
+    <button class="btn claro" data-acao="fechar">Voltar</button></div>`;
+  $('ajustes').hidden = false;
+}
+async function acaoMensagem(acao, id) {
+  const m = S.msgs.find((x) => x.id === id); fecharAjustes(); if (!m) return;
+  try {
+    if (acao === 'msg-apagar') { await Sinal.apagarMensagem(id); toast('Mensagem apagada.'); }
+    if (acao === 'msg-denunciar') {
+      const o = acharOnibus(m.chave);
+      await Sinal.reportarErro({ id: Array.from(crypto.getRandomValues(new Uint8Array(12)), (x) => x.toString(36).padStart(2, '0')).join('').slice(0, 20), tentativas: 0,
+        tipo: 'Denúncia no chat', texto: `"${m.texto}" — escrita por ${m.nome || 'um colega'} (id ${m.uid}) às ${hhmmDe(m.quando)}. Mensagem ${m.id}.`,
+        onibus: m.chave, ponto: '', versao: S.versaoApp || 'web', aparelho: navigator.userAgent, logs: '', nome: S.nome || '' });
+      toast(`Denúncia enviada ao administrador${o ? ` (ônibus das ${o.saida})` : ''}.`);
+    }
+    if (acao === 'msg-bloquear') { await Sinal.bloquearNoChat(m.uid); await Sinal.apagarMensagem(id); toast('Pessoa bloqueada no chat e mensagem apagada.'); }
+  } catch { toast('Não consegui fazer isso agora. Confira a internet.'); }
+}
+
+// ---------------------------------------------------------------- Procurar atualização (GitHub Releases)
+const API_RELEASE = 'https://api.github.com/repos/andreyerick315-commits/rotas-mr-app./releases/latest';
+const numVersao = (v) => String(v || '').replace(/^v/, '').split('.').map((x) => parseInt(x, 10) || 0);
+function maisNova(a, b) { const x = numVersao(a), y = numVersao(b); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; }
+async function procurarAtualizacao(manual = false) {
+  if (!NATIVO && !manual) return;
+  try {
+    const r = await CapacitorHttp.get({ url: API_RELEASE, headers: { Accept: 'application/vnd.github+json' } });
+    const j = typeof r.data === 'string' ? JSON.parse(r.data) : r.data;
+    if (r.status !== 200 || !j.tag_name) throw new Error('sem versão');
+    const nova = j.tag_name.replace(/^v/, '');
+    S.versaoNova = S.versaoApp && maisNova(nova, S.versaoApp) ? nova : null;
+    await pref.set('ultimaChecagem', Date.now());
+    if (manual) toast(S.versaoNova ? `Versão ${nova} disponível!` : `Você já está na versão mais nova (${S.versaoApp || nova}).`);
+  } catch { if (manual) toast('Não consegui procurar agora. Confira a internet.'); }
+  renderResultado(); if (ajustesAbertos()) abrirAjustes();
+}
+function blocoAtualizacao(curto) {
+  if (!S.versaoNova) return '';
+  if (curto) return `<div class="atualiza"><span>⬆️</span><div><b>Versão nova: ${esc(S.versaoNova)}</b><br>Você está na ${esc(S.versaoApp)}.</div><button class="btn vermelho" data-acao="baixar-app">Baixar</button></div>`;
+  return `<div class="aviso-texto"><b>Versão ${esc(S.versaoNova)} disponível</b> (você tem a ${esc(S.versaoApp)}).<br>
+    <button class="btn vermelho" data-acao="baixar-app" style="margin-top:8px">⬇️ Baixar a versão nova</button><br>
+    <small>Depois de baixar, abra o arquivo e toque em Atualizar. Seus dados continuam.</small></div>`;
+}
+
 // ---------------------------------------------------------------- Tutorial (primeira vez)
 const PASSOS = [
   { aviso: true },
@@ -1196,13 +1346,14 @@ const PASSOS = [
   { aba: 'inicio', sel: '#campo-lugar', t: 'De onde você sai', x: 'O app usa onde você está agora. Você também pode marcar <b>Minha parada</b> e <b>Minha casa</b> (em Favoritos).' },
   { aba: 'inicio', sel: '.bus', t: 'Este é o seu ônibus', x: 'Mostra o ponto, a hora em que ele passa e quanto você anda. <b>Toque no ônibus</b> para ver a rota no mapa.' },
   { aba: 'mapa', sel: '.ped', t: 'Marque onde você pega', x: 'Toque no ponto em que você pega <b>este</b> ônibus. Não está na lista? Toque em <b>Marcar no mapa</b> e arraste até o lugar.' },
-  { aba: 'mapa', sel: '.troca.vou', t: 'Vou pegar · Estou no ônibus · Chegou!', x: 'Marque <b>Vou pegar</b> para ver onde o ônibus está. No horário, toque em <b>Estou no ônibus</b> para ajudar os colegas e em <b>Chegou!</b> quando ele parar no seu ponto.' },
+  { aba: 'mapa', sel: '.troca.vou', t: 'Vou pegar · Estou no ônibus · Chegou!', x: 'Marque <b>Vou pegar</b> para ver onde o ônibus está e entrar no <b>💬 chat</b> dele. No horário, toque em <b>Estou no ônibus</b> para ajudar os colegas e em <b>Chegou!</b> quando ele parar no seu ponto.' },
   { aba: 'mapa', sel: '[data-acao=er-onibus]', t: 'Rota ou ponto errado?', x: 'Toque aqui e conte o que está errado: ponto fora do lugar, horário diferente, para onde o ônibus vai de verdade. Também fica em <b>Ajustes → Reportar um erro</b>.' },
   { aba: 'inicio', sel: '[data-acao=avisar]', t: 'Aviso antes de o ônibus passar', x: 'Toque em <b>Avisar</b> para o celular tocar antes da hora. O som você escolhe em <b>Ajustes</b>.' },
   { aba: 'favoritos', sel: '#favoritos', t: 'Favoritos e turno', x: 'Salve seu <b>turno</b> e suas <b>2 folgas</b>: o app abre no ônibus certo e não avisa nas folgas. Pronto, é isso!' },
 ];
 function abrirTutorial() { fecharAjustes(); S.tour = { i: 0, aceite: false }; mostrarPasso(); }
 async function fimTutorial() {
+  clearInterval(tourVigia);
   $('tour').hidden = true; $('tour').innerHTML = ''; S.tour = null;
   await pref.set('tutorialVisto', true);
   irPara('inicio');
@@ -1225,16 +1376,45 @@ function mostrarPasso() {
     </div></div>`;
     return;
   }
-  // prepara a tela do passo
-  if (p.aba === 'mapa' && !itemSelecionado()) { /* sem ônibus: mostra o passo sem destaque */ }
+  el.innerHTML = '<div class="tour-fundo"><div class="tour-escuro"></div></div>'; // some a moldura antiga enquanto a tela muda
   if (S.aba !== p.aba) irPara(p.aba);
-  setTimeout(() => {
-    if (!S.tour) return;
-    let alvo = document.querySelector(`#aba-${p.aba} ${p.sel}`) || document.querySelector(p.sel);
-    if (alvo && alvo.offsetParent === null) alvo = null;
-    if (alvo) alvo.scrollIntoView({ block: 'center' });
-    setTimeout(() => desenharPasso(alvo, p, t), 250);
-  }, p.aba === 'mapa' ? 600 : 200);
+  esperarAlvo(p, t);
+}
+// No celular a tela demora a ficar pronta (GPS, mapa, lista): espera o alvo aparecer e PARAR de mexer
+// antes de desenhar a moldura, e redesenha se ele mudar de lugar depois (rolagem, teclado, lista atualizando).
+let tourVigia = null;
+function acharAlvo(p) {
+  const a = document.querySelector(`#aba-${p.aba} ${p.sel}`) || document.querySelector(p.sel);
+  return a && a.offsetParent !== null ? a : null;
+}
+function esperarAlvo(p, t) {
+  clearInterval(tourVigia);
+  const inicio = Date.now();
+  let ultimo = null, estavel = 0, rolou = false;
+  tourVigia = setInterval(() => {
+    if (!S.tour || S.tour !== t || PASSOS[t.i] !== p) { clearInterval(tourVigia); return; }
+    const alvo = acharAlvo(p);
+    if (!alvo) {
+      if (Date.now() - inicio > 4000) { clearInterval(tourVigia); desenharPasso(null, p, t); }
+      return;
+    }
+    if (!rolou) { alvo.scrollIntoView({ block: 'center', behavior: 'instant' }); rolou = true; }
+    const r = alvo.getBoundingClientRect();
+    const k = `${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.width)},${Math.round(r.height)}`;
+    estavel = k === ultimo ? estavel + 1 : 0; ultimo = k;
+    if (estavel >= 3) { clearInterval(tourVigia); desenharPasso(alvo, p, t); vigiarAlvo(p, t, k); }
+  }, 120);
+}
+// Depois de desenhado: se o alvo se mexer, redesenha no lugar novo.
+function vigiarAlvo(p, t, k0) {
+  let k = k0;
+  tourVigia = setInterval(() => {
+    if (!S.tour || S.tour !== t || PASSOS[t.i] !== p) { clearInterval(tourVigia); return; }
+    const alvo = acharAlvo(p); if (!alvo) return;
+    const r = alvo.getBoundingClientRect();
+    const k2 = `${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.width)},${Math.round(r.height)}`;
+    if (k2 !== k) { k = k2; desenharPasso(alvo, p, t); }
+  }, 400);
 }
 function desenharPasso(alvo, p, t) {
   if (!S.tour) return;
@@ -1290,7 +1470,7 @@ async function liberar(admin) {
   await pref.set('acesso', true);
   esconderPortao();
   toast(admin ? 'Modo administrador: os códigos ficam em Ajustes.' : 'Pronto! Bem-vindo ao Rotas Mr.');
-  reouvir(); reouvirVivo();
+  reouvir(); reouvirVivo(); reouvirChat();
   if (!(await pref.get('tutorialVisto', false))) abrirTutorial();
 }
 async function entrarComCodigo() {
@@ -1484,6 +1664,10 @@ function abrirAjustes() {
     <p class="mini">O Rotas Mr ${esc(S.versaoApp)} é um aplicativo feito para consultar as rotas dos ônibus da MR Transportes até a MBRF. Horários da planilha da MR; a hora em cada ponto é estimada. ${esc(S.dados.feriados_fonte || '')}</p>
     <div class="aviso-texto"><b>⚠️ Aviso</b><br>${textoResponsabilidade()}</div>
     <button class="btn claro" data-acao="tutorial">Ver o tutorial de novo</button>
+    <h3>Atualização</h3>
+    <p class="mini">Você está na versão ${esc(S.versaoApp || '?')}.</p>
+    <button class="btn claro" data-acao="procurar-atualizacao">🔄 Procurar atualização</button>
+    ${blocoAtualizacao(false)}
     <div class="autor">Criado por <b>Andrey Erick</b></div>
     <p class="mini">Mapa: OpenFreeMap · © OpenMapTiles · dados © colaboradores do OpenStreetMap.</p>
   </div>`;
@@ -1543,7 +1727,7 @@ function irPara(aba) {
   S.aba = aba;
   document.querySelectorAll('.aba').forEach((s) => s.classList.toggle('ativa', s.id === 'aba-' + aba));
   document.querySelectorAll('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.aba === aba));
-  if (aba === 'mapa') { renderMapa(); reouvir(); reouvirVivo(); garantirMapa().then(() => { if (S.mapa) { S.mapa.resize(); desenharRota(); desenharVivo(); } }); }
+  if (aba === 'mapa') { renderMapa(); reouvir(); reouvirVivo(); reouvirChat(); garantirMapa().then(() => { if (S.mapa) { S.mapa.resize(); desenharRota(); desenharVivo(); } }); }
   if (aba === 'lembretes') renderLembretes();
   if (aba === 'favoritos') renderFavoritos();
   window.scrollTo(0, 0);
@@ -1648,6 +1832,13 @@ async function aoClicar(ev) {
     case 'tour-prox': proximoPasso(); break;
     case 'tour-fim': await fimTutorial(); break;
     case 'tutorial': abrirTutorial(); break;
+    case 'chat-abrir': { const s4 = itemSelecionado(); if (s4) abrirChat(chaveOnibus(s4.o)); break; }
+    case 'chat-fechar': fecharChat(); break;
+    case 'chat-enviar': await enviarChat(); break;
+    case 'msg-menu': menuMensagem(b.dataset.id); break;
+    case 'msg-apagar': case 'msg-denunciar': case 'msg-bloquear': await acaoMensagem(b.dataset.acao, b.dataset.id); break;
+    case 'procurar-atualizacao': toast('Procurando…'); await procurarAtualizacao(true); break;
+    case 'baixar-app': abrirLink(LINK_APP); toast('Baixando… depois abra o arquivo e toque em Atualizar.'); break;
     case 'er-onibus': { const s3 = itemSelecionado(); abrirReporte(s3 ? { chave: chaveOnibus(s3.o), texto: `${s3.o.sentido} das ${s3.o.saida}`, ponto: s3.parada ? s3.parada.nome : '' } : null); break; }
     case 'er-enviar': await enviarReporte(); break;
     case 'er-voltar': abrirAjustes(); break;
@@ -1703,6 +1894,7 @@ async function aoClicar(ev) {
 
 function ligarEventos() {
   document.addEventListener('click', aoClicar);
+  document.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target.id === 'chat-texto') { ev.preventDefault(); enviarChat(); } });
   document.addEventListener('input', (ev) => { if (ev.target.id === 'mp-nome') S.mpNome = ev.target.value; });
   document.addEventListener('change', async (ev) => {
     const t = ev.target;
@@ -1717,6 +1909,7 @@ function ligarEventos() {
   if (NATIVO) {
     App.addListener('backButton', () => {
       if (!$('portao').hidden) App.exitApp();
+      else if (!$('chat').hidden) fecharChat();
       else if (!$('tour').hidden) { if (S.tour && !PASSOS[S.tour.i].aviso) fimTutorial(); }
       else if (!$('ajustes').hidden) fecharAjustes();
       else if (S.escolhendo) sairEscolha();
@@ -1725,7 +1918,7 @@ function ligarEventos() {
     });
     App.addListener('resume', () => {
       if (!S.gps || Date.now() - S.gps.quando > 5 * 60000) pegarGPS();
-      renderTudo(); atualizarDados(); reouvir(); reouvirVivo();
+      renderTudo(); atualizarDados(); reouvir(); reouvirVivo(); reouvirChat();
       if (S.acesso) enviarPendentes();
     });
     LocalNotifications.addListener('localNotificationActionPerformed', (a) => {
@@ -1741,7 +1934,7 @@ function ligarEventos() {
     if (S.aba === 'mapa' && !S.escolhendo) { renderMapa(); desenharVivo(); }
     if (S.aba === 'lembretes') renderLembretes();
     if (S.aba === 'inicio' && S.fixo) renderResultado();
-    reouvir(); reouvirVivo();
+    reouvir(); reouvirVivo(); reouvirChat();
   }, 30000);
 }
 
@@ -1761,6 +1954,7 @@ async function iniciar() {
   S.fixo = await pref.get('fixo', null);
   if (S.fixo && S.fixo.dia !== L.chaveDia(new Date())) { S.fixo = null; await pref.set('fixo', null); }
   S.compSalvo = await pref.get('comp', null);
+  S.lidas = await pref.get('lidas', {});
   if (Sinal.ATIVO && !S.acesso) mostrarPortao();
   await carregarDados();
   if (!S.dados) { $('resultado').innerHTML = '<div class="vazio">Não consegui abrir os horários. Feche e abra o app de novo.</div>'; return; }
@@ -1778,10 +1972,12 @@ async function iniciar() {
   reagendarFavoritos();
   atualizarDados();
   if ((S.acesso || !Sinal.ATIVO) && !(await pref.get('tutorialVisto', false))) setTimeout(abrirTutorial, 800);
+  if (Date.now() - (await pref.get('ultimaChecagem', 0)) > 20 * 3600000) setTimeout(() => procurarAtualizacao(false), 3000);
   if (Sinal.ATIVO) {
     Sinal.iniciar().then(() => {
       if (!S.acesso) return;
-      conferirAcesso(); reouvir(); reouvirVivo(); enviarPendentes();
+      conferirAcesso(); reouvir(); reouvirVivo(); reouvirChat(); enviarPendentes();
+      Sinal.limparChatsVencidos().catch(() => {});
       if (S.compSalvo && S.fixo && S.fixo.embarcado && S.compSalvo.chave === S.fixo.chave && Date.now() - S.compSalvo.desde < 2 * 3600000) iniciarCompartilhar(true); if (S.vou.length) Sinal.salvarVou(S.vou).catch(() => {});
     }).catch(() => { S.sinalErro = true; });
   }

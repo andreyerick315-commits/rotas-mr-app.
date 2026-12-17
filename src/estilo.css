@@ -306,4 +306,27 @@ body.escolhendo #aba-mapa .folha { max-height: 50%; }
 .aviso-texto { background: #FFF6D8; border-radius: 14px; padding: 12px 14px; font-size: 14px; color: #5a4300; line-height: 1.45; text-align: left; margin: 8px 0; }
 .tour-aviso input[type=checkbox] { width: 22px; height: 22px; }
 
+/* chat do ônibus */
+.btn.chat { width: 100%; background: var(--tinta); color: #fff; min-height: 52px; margin-top: 8px; font-size: 15px; }
+#chat { position: fixed; inset: 0; z-index: 120; }
+#chat[hidden] { display: none; }
+.chat-tela { position: absolute; inset: 0; display: flex; flex-direction: column; background: #F6F1EC; }
+.chat-topo { display: flex; align-items: center; gap: 10px; padding: calc(var(--topo) + 10px) 12px 12px; background: linear-gradient(120deg, var(--vermelho), var(--laranja2)); color: #fff; }
+.chat-topo b { display: block; font-size: 17px; }
+.chat-topo small { font-size: 12px; opacity: .92; }
+.chat-lista { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.msg { max-width: 80%; background: #fff; border-radius: 14px 14px 14px 4px; padding: 8px 11px; box-shadow: 0 1px 2px #0002; font-size: 15px; overflow-wrap: anywhere; }
+.msg b { font-size: 12px; color: #A3430C; }
+.msg small { display: block; text-align: right; font-size: 11px; color: var(--suave); }
+.msg.minha { align-self: flex-end; background: #FFE3D6; border-radius: 14px 14px 4px 14px; }
+.msg.minha b { color: var(--tinta); }
+.msg-auto { align-self: center; background: #E8F2FD; color: #0B3F73; border-radius: 12px; padding: 6px 10px; font-size: 12px; text-align: center; max-width: 92%; }
+.chat-campo { display: flex; gap: 8px; padding: 10px 12px calc(var(--baixo, 0px) + 14px); background: #fff; border-top: 1px solid var(--linha); }
+.chat-campo input { flex: 1; border: 2px solid var(--linha); border-radius: 22px; padding: 11px 14px; font-size: 16px; }
+.chat-enviar { width: 48px; height: 48px; border-radius: 50%; border: 0; background: var(--vermelho); color: #fff; font-size: 20px; flex: none; }
+.chat-fim { padding: 14px; text-align: center; background: #fff; color: var(--suave); font-weight: 700; }
+.atualiza { display: flex; gap: 10px; align-items: center; background: #FFF6D8; color: #5a4300; border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; font-size: 14px; }
+.atualiza div { flex: 1; }
+.atualiza .btn { flex: none; min-height: 44px; padding: 0 16px; }
+
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

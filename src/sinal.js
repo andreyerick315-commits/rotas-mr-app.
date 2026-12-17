@@ -239,3 +239,43 @@ export async function ouvirAoVivo(chaves, dia, cb) {
     cb(snap.docs.map((d) => { const x = d.data({ serverTimestamps: 'estimate' }); return { uid: d.id, ...x, quando: x.quando ? x.quando.toDate() : new Date() }; }));
   }, () => cb(null));
 }
+
+// ---------------------------------------------------------------- chat do ônibus
+// Uma coleção só (mensagens), filtrada por ônibus e dia. "fim" = quando o ônibus chega: depois disso qualquer
+// aparelho com acesso pode apagar (o primeiro app aberto faz a limpeza).
+export async function enviarMensagem({ chave, dia, texto, nome, fim }) {
+  const uid = await iniciar();
+  const { collection, addDoc, serverTimestamp, Timestamp } = fb.fs;
+  await comTempo(addDoc(collection(fb.db, 'mensagens'), {
+    uid, chave, dia, texto: String(texto).slice(0, 300), nome: String(nome || '').slice(0, 40),
+    quando: serverTimestamp(), fim: Timestamp.fromDate(fim),
+  }));
+}
+export async function ouvirChat(chaves, dia, cb) {
+  if (!chaves.length || !(await iniciar())) return () => {};
+  const { collection, query, where, onSnapshot } = fb.fs;
+  const q = query(collection(fb.db, 'mensagens'), where('dia', '==', dia), where('chave', 'in', chaves.slice(0, 30)));
+  let primeira = true;
+  return onSnapshot(q, (snap) => {
+    const lista = snap.docs.map((d) => { const x = d.data({ serverTimestamps: 'estimate' }); return { id: d.id, ...x, quando: x.quando ? x.quando.toDate() : new Date(), fim: x.fim ? x.fim.toDate() : null }; });
+    const novas = primeira ? [] : snap.docChanges().filter((c) => c.type === 'added').map((c) => lista.find((l) => l.id === c.doc.id)).filter(Boolean);
+    primeira = false;
+    cb(lista, novas);
+  }, () => cb(null, []));
+}
+export async function apagarMensagem(id) {
+  await iniciar(); const { doc, deleteDoc } = fb.fs;
+  await comTempo(deleteDoc(doc(fb.db, 'mensagens', id)));
+}
+// Limpa as mensagens de ônibus que já chegaram (regra só deixa apagar depois do "fim").
+export async function limparChatsVencidos() {
+  if (!(await iniciar())) return 0;
+  const { collection, query, where, getDocs, deleteDoc, Timestamp, limit } = fb.fs;
+  const r = await comTempo(getDocs(query(collection(fb.db, 'mensagens'), where('fim', '<', Timestamp.now()), limit(200))));
+  await Promise.all(r.docs.map((d) => deleteDoc(d.ref).catch(() => {})));
+  return r.size;
+}
+export async function bloquearNoChat(uid) {
+  await iniciar(); const { doc, setDoc, serverTimestamp } = fb.fs;
+  await comTempo(setDoc(doc(fb.db, 'bloqueados', uid), { em: serverTimestamp() }));
+}
