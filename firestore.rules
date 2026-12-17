@@ -128,6 +128,27 @@ service cloud.firestore {
       allow list, write: if ehAdmin();
     }
 
+    // Rotas editadas pelo administrador (por cima da planilha da MR).
+    match /rotas/{doc} {
+      allow read: if temAcesso();
+      allow write: if ehAdmin();
+    }
+
+    // Trajeto real de quem compartilhou a localização (sem nome). Só o administrador lê.
+    match /trajetos/{id} {
+      allow create: if temAcesso()
+        && d().keys().hasOnly(['uid', 'chave', 'dia', 'trilha', 'paradas', 'inicio', 'quando'])
+        && d().uid == request.auth.uid
+        && d().chave is string && d().chave.size() <= 80
+        && d().dia is string && d().dia.size() == 10
+        && d().trilha is string && d().trilha.size() <= 30000
+        && d().paradas is string && d().paradas.size() <= 3000
+        && d().inicio is int
+        && d().quando == request.time;
+      allow read, delete: if ehAdmin();
+      allow update: if false;
+    }
+
     // "Chegou": hora em que o ônibus chegou num ponto. Um registro por pessoa, ônibus, ponto e dia.
     // O minuto tem que bater com a hora do servidor (Recife, UTC-3), com 2 min de folga.
     match /registros/{id} {

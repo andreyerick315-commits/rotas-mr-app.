@@ -279,3 +279,68 @@ export async function bloquearNoChat(uid) {
   await iniciar(); const { doc, setDoc, serverTimestamp } = fb.fs;
   await comTempo(setDoc(doc(fb.db, 'bloqueados', uid), { em: serverTimestamp() }));
 }
+
+// ---------------------------------------------------------------- rotas editadas pelo administrador
+// rotas/patch = { versao, json, em }  ·  rotas/anterior = a versão antes da última publicação (para desfazer)
+export async function lerPatch() {
+  if (!(await iniciar())) return null;
+  const { doc, getDoc } = fb.fs;
+  const r = await comTempo(getDoc(doc(fb.db, 'rotas', 'patch')));
+  if (!r.exists()) return null;
+  const x = r.data();
+  try { return { ...JSON.parse(x.json || '{}'), versao: x.versao || 0 }; } catch { return null; }
+}
+export async function publicarPatch(patch) {
+  await iniciar();
+  const { doc, getDoc, writeBatch, serverTimestamp } = fb.fs;
+  const atual = await comTempo(getDoc(doc(fb.db, 'rotas', 'patch')));
+  const versao = (atual.exists() ? atual.data().versao || 0 : 0) + 1;
+  const { versao: _v, ...corpo } = patch;
+  const b = writeBatch(fb.db);
+  if (atual.exists()) b.set(doc(fb.db, 'rotas', 'anterior'), atual.data());
+  b.set(doc(fb.db, 'rotas', 'patch'), { versao, json: JSON.stringify(corpo), em: serverTimestamp() });
+  await comTempo(b.commit());
+  return versao;
+}
+export async function desfazerPatch() {
+  await iniciar();
+  const { doc, getDoc, setDoc, deleteDoc, serverTimestamp } = fb.fs;
+  const ant = await comTempo(getDoc(doc(fb.db, 'rotas', 'anterior')));
+  const atual = await comTempo(getDoc(doc(fb.db, 'rotas', 'patch')));
+  const versao = (atual.exists() ? atual.data().versao || 0 : 0) + 1;
+  if (ant.exists()) await comTempo(setDoc(doc(fb.db, 'rotas', 'patch'), { versao, json: ant.data().json, em: serverTimestamp() }));
+  else await comTempo(setDoc(doc(fb.db, 'rotas', 'patch'), { versao, json: '{}', em: serverTimestamp() }));
+  await deleteDoc(doc(fb.db, 'rotas', 'anterior')).catch(() => {});
+}
+
+// ---------------------------------------------------------------- trajetos (quem compartilhou, sem nome)
+// Enviado pelo HTTP nativo: a viagem costuma terminar com o app em segundo plano.
+export async function enviarTrajeto({ chave, dia, trilha, paradas, inicio }) {
+  const uid = await iniciar(); if (!uid) return;
+  const t = await tokenAtual();
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(10)), (x) => x.toString(16).padStart(2, '0')).join('');
+  const r = await CapacitorHttp.post({
+    url: `${BASE()}:commit`,
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t}` },
+    data: { writes: [{
+      update: { name: `projects/${FIREBASE_CONFIG.projectId}/databases/(default)/documents/trajetos/${id}`, fields: {
+        uid: { stringValue: uid }, chave: { stringValue: String(chave).slice(0, 80) }, dia: { stringValue: dia },
+        trilha: { stringValue: String(trilha).slice(0, 30000) }, paradas: { stringValue: String(paradas).slice(0, 3000) },
+        inicio: { integerValue: String(Math.round(inicio)) },
+      } },
+      currentDocument: { exists: false },
+      updateTransforms: [{ fieldPath: 'quando', setToServerValue: 'REQUEST_TIME' }],
+    }] },
+  });
+  if (r.status >= 300) throw Object.assign(new Error('trajeto ' + r.status), { code: 'http-' + r.status });
+}
+export async function listarTrajetos() {
+  if (!(await iniciar())) return [];
+  const { collection, query, orderBy, limit, getDocs } = fb.fs;
+  const r = await getDocs(query(collection(fb.db, 'trajetos'), orderBy('quando', 'desc'), limit(200)));
+  return r.docs.map((d) => { const x = d.data(); return { id: d.id, chave: x.chave, dia: x.dia, trilha: x.trilha, paradas: x.paradas, inicio: x.inicio, quando: x.quando ? x.quando.toDate() : null }; });
+}
+export async function apagarTrajeto(id) {
+  await iniciar(); const { doc, deleteDoc } = fb.fs;
+  await comTempo(deleteDoc(doc(fb.db, 'trajetos', id)));
+}

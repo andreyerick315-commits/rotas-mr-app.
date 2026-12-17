@@ -75,13 +75,25 @@ export function paradasComHora(o, dados) {
   const cum = [0];
   let acc = 0;
   for (let i = 1; i < seq.length; i++) { acc += km(seq[i - 1], seq[i]); cum.push(acc); }
-  return seq.map((p, i) => ({
+  const out = seq.map((p, i) => ({
     ...p,
     ordem: p.brf ? null : o.sentido === 'Ida' ? i + 1 : i,
     min: total == null ? (i === 0 ? s : null)
       : acc > 0 ? s + (total * cum[i]) / acc
       : s + (seq.length > 1 ? (total * i) / (seq.length - 1) : 0),
   }));
+  // Horários reais (do trajeto dos colegas, aprovado pelo administrador): o.tempos = { ponto: minutos depois da saída }.
+  // Os pontos sem tempo ficam no meio dos vizinhos que têm, pela distância.
+  if (o.tempos) {
+    const fixo = out.map((p) => (o.tempos[p.brf ? 'MBRF' : p.nome] != null ? s + o.tempos[p.brf ? 'MBRF' : p.nome] : null));
+    for (let i = 0; i < out.length; i++) {
+      if (fixo[i] != null) { out[i].min = fixo[i]; out[i].real = true; continue; }
+      let a = i - 1; while (a >= 0 && fixo[a] == null) a--;
+      let b = i + 1; while (b < out.length && fixo[b] == null) b++;
+      if (a >= 0 && b < out.length && cum[b] > cum[a]) out[i].min = fixo[a] + (fixo[b] - fixo[a]) * (cum[i] - cum[a]) / (cum[b] - cum[a]);
+    }
+  }
+  return out;
 }
 
 export function lugarMaisPerto(dados, lugar) {
@@ -358,3 +370,85 @@ export const LETRAS_CODIGO = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 export const normalizarCodigo = (t) => String(t || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 export const codigoValido = (t) => { const c = normalizarCodigo(t); return c.length === 8 && [...c].every((x) => LETRAS_CODIGO.includes(x)); };
 export const mostrarCodigo = (c) => c.slice(0, 4) + '-' + c.slice(4);
+
+// ---------------------------------------------------------------- edições do administrador (sobre a planilha)
+// patch = { pontos: { nome: {lat,lng,cidade} | null }, onibus: { id: objeto | null } }  (null = apagar)
+export function aplicarPatch(dados, patch) {
+  if (!dados || !patch) return dados;
+  const pontos = { ...dados.pontos };
+  for (const [n, v] of Object.entries(patch.pontos || {})) { if (v) pontos[n] = { ...(pontos[n] || {}), ...v }; else delete pontos[n]; }
+  const porId = new Map(dados.onibus.map((o) => [o.id, o]));
+  for (const [id, v] of Object.entries(patch.onibus || {})) { if (v) porId.set(id, { ...v, id, editado: true }); else porId.delete(id); }
+  const onibus = [...porId.values()].filter((o) => o.porta || o.paradas.every((n) => pontos[n]));
+  return { ...dados, pontos, onibus, patchVersao: patch.versao || null };
+}
+
+// ---------------------------------------------------------------- trajeto real (de quem compartilhou)
+// Trilha: [{lat,lng,t}] (t = ms). Codificada como texto "lat,lng,seg;..." (o Firestore não guarda lista de listas).
+export function simplificar(pts, tolKm = 0.015) {
+  if (pts.length < 3) return pts.slice();
+  const dist = (p, a, b) => pertoDoTrecho(p, a, b).km;
+  const manter = new Array(pts.length).fill(false); manter[0] = manter[pts.length - 1] = true;
+  const pilha = [[0, pts.length - 1]];
+  while (pilha.length) {
+    const [i, j] = pilha.pop(); let k = -1, dm = 0;
+    for (let x = i + 1; x < j; x++) { const d = dist(pts[x], pts[i], pts[j]); if (d > dm) { dm = d; k = x; } }
+    if (dm > tolKm) { manter[k] = true; pilha.push([i, k], [k, j]); }
+  }
+  return pts.filter((_, i) => manter[i]);
+}
+export function codificarTrilha(pts) {
+  const t0 = pts.length ? pts[0].t : 0;
+  return pts.map((p) => `${p.lat.toFixed(5)},${p.lng.toFixed(5)},${Math.round((p.t - t0) / 1000)}`).join(';');
+}
+export function decodificarTrilha(txt, t0 = 0) {
+  return String(txt || '').split(';').filter(Boolean).map((x) => { const [a, b, c] = x.split(',').map(Number); return { lat: a, lng: b, t: t0 + c * 1000 }; });
+}
+// Onde o ônibus ficou parado (raio 30 m por 20 s ou mais), na trilha completa (antes de simplificar).
+export function paradasNaTrilha(pts, raioKm = 0.03, minSeg = 20) {
+  const out = [];
+  let i = 0;
+  while (i < pts.length) {
+    let j = i;
+    while (j + 1 < pts.length && km(pts[i], pts[j + 1]) <= raioKm) j++;
+    const seg = (pts[j].t - pts[i].t) / 1000;
+    if (seg >= minSeg) {
+      const grupo = pts.slice(i, j + 1);
+      out.push({ lat: grupo.reduce((s2, p) => s2 + p.lat, 0) / grupo.length, lng: grupo.reduce((s2, p) => s2 + p.lng, 0) / grupo.length, seg: Math.round(seg), t: pts[i].t });
+      i = j + 1;
+    } else i++;
+  }
+  return out;
+}
+// Minutos depois da saída em que a trilha passou mais perto de cada ponto (até 150 m). saidaMs = hora da saída no dia.
+export function temposNaTrilha(o, dados, trilha, saidaMs, maxKm = 0.15) {
+  const tempos = {};
+  for (const p of paradasComHora(o, dados)) {
+    let m = null;
+    for (const q of trilha) { const d = km(p, q); if (d <= maxKm && (!m || d < m.d)) m = { d, t: q.t }; }
+    if (m) tempos[p.brf ? 'MBRF' : p.nome] = Math.round((m.t - saidaMs) / 60000);
+  }
+  return tempos;
+}
+// Distância média (km) da trilha A até a trilha B (amostra de até 60 pontos).
+export function distanciaMedia(a, b) {
+  if (!a.length || !b.length) return Infinity;
+  const passo = Math.max(1, Math.floor(a.length / 60));
+  let soma = 0, n = 0;
+  for (let i = 0; i < a.length; i += passo) {
+    let dm = Infinity;
+    for (let j = 0; j < b.length - 1; j++) dm = Math.min(dm, pertoDoTrecho(a[i], b[j], b[j + 1]).km);
+    if (b.length === 1) dm = km(a[i], b[0]);
+    soma += dm; n++;
+  }
+  return soma / n;
+}
+// Escolhe a trilha que mais concorda com as outras (até 100 m em média). { melhor, concordam }
+export function trilhaRepresentativa(trilhas, limKm = 0.1) {
+  let melhor = null;
+  trilhas.forEach((t, i) => {
+    const concordam = trilhas.filter((u, j) => j === i || distanciaMedia(t, u) <= limKm).length;
+    if (!melhor || concordam > melhor.concordam || (concordam === melhor.concordam && t.length > trilhas[melhor.i].length)) melhor = { i, concordam };
+  });
+  return melhor ? { melhor: trilhas[melhor.i], i: melhor.i, concordam: melhor.concordam } : null;
+}

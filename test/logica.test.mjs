@@ -157,3 +157,46 @@ test('códigos de acesso', () => {
   assert.equal(L.codigoValido('K7P4-QX0M'), false); // 0 não existe no alfabeto
   assert.equal(L.mostrarCodigo('K7P4QX9M'), 'K7P4-QX9M');
 });
+
+test('patch do administrador: move ponto, edita e cria ônibus, apaga', () => {
+  const patch = { pontos: { 'Bela Vista': { lat: -8.12, lng: -35.30 }, 'Ponto Novo': { lat: -8.11, lng: -35.29, cidade: 'Vitória de Santo Antão' } },
+    onibus: { I01: null, X1: { sentido: 'Ida', saida: '06:00', chegada: '06:50', dias: 'Seg a Sex', paradas: ['Ponto Novo'], porta: false, regiao: 'Vitória de Santo Antão' } } };
+  const nd = L.aplicarPatch(dados, patch);
+  assert.equal(nd.pontos['Bela Vista'].lat, -8.12);
+  assert.equal(nd.pontos['Bela Vista'].cidade, dados.pontos['Bela Vista'].cidade);
+  assert.ok(!nd.onibus.some((o) => o.id === 'I01'));
+  assert.equal(nd.onibus.find((o) => o.id === 'X1').editado, true);
+  assert.equal(dados.pontos['Bela Vista'].lat !== -8.12, true, 'não mexe no original');
+});
+
+test('tempos reais substituem a estimativa e o meio é interpolado', () => {
+  const o = { ...dados.onibus.find((x) => x.id === 'I15') };
+  const ps0 = L.paradasComHora(o, dados);
+  o.tempos = { [ps0[0].nome]: 0, [ps0[2].nome]: 20 };
+  const ps = L.paradasComHora(o, dados);
+  assert.equal(ps[2].min, L.paraMin(o.saida) + 20);
+  assert.ok(ps[1].min > ps[0].min && ps[1].min < ps[2].min);
+  assert.equal(ps[2].real, true);
+});
+
+test('trilha: simplifica, codifica, acha parada e tempos', () => {
+  const t0 = Date.UTC(2026, 11, 17, 9, 20);
+  const pts = [];
+  for (let i = 0; i <= 100; i++) pts.push({ lat: -8.10, lng: -35.30 + i * 0.0003, t: t0 + i * 5000 });
+  for (let k = 1; k <= 8; k++) pts.push({ lat: -8.10, lng: -35.30 + 100 * 0.0003, t: t0 + 500000 + k * 5000 }); // parado 40 s
+  const s = L.simplificar(pts);
+  assert.ok(s.length < 10, `simplificou para ${s.length}`);
+  const back = L.decodificarTrilha(L.codificarTrilha(s), t0);
+  assert.equal(back.length, s.length);
+  assert.ok(Math.abs(back[1].lat - s[1].lat) < 1e-5);
+  const par = L.paradasNaTrilha(pts);
+  assert.equal(par.length, 1);
+  assert.ok(par[0].seg >= 35);
+});
+
+test('trilha representativa ignora a viagem que desviou', () => {
+  const linha = (dy) => Array.from({ length: 30 }, (_, i) => ({ lat: -8.1 + dy, lng: -35.3 + i * 0.001, t: i }));
+  const r = L.trilhaRepresentativa([linha(0), linha(0.0002), linha(0.01)]);
+  assert.equal(r.concordam, 2);
+  assert.notEqual(r.i, 2);
+});
