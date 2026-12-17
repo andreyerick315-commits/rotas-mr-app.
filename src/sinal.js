@@ -5,6 +5,11 @@ import { FIREBASE_CONFIG } from './firebase-config.js';
 export const ATIVO = !!(FIREBASE_CONFIG && FIREBASE_CONFIG.projectId);
 
 let fb = null;          // módulos e instâncias, carregados só se ATIVO
+
+// Sem internet o Firestore segura a gravação e a promessa não termina: aqui ela desiste em "ms".
+function comTempo(p, ms = 10000) {
+  return Promise.race([p, new Promise((_, nao) => setTimeout(() => nao(Object.assign(new Error('sem resposta'), { code: 'timeout' })), ms))]);
+}
 let pronto = null;      // Promise do login
 
 async function carregar() {
@@ -32,7 +37,7 @@ export async function meuId() { return iniciar(); }
 export async function salvarVou(onibus) {
   const uid = await iniciar(); if (!uid) return;
   const { doc, setDoc, serverTimestamp } = fb.fs;
-  await setDoc(doc(fb.db, 'colaboradores', uid), { onibus: onibus.slice(0, 20), atualizado: serverTimestamp() });
+  await comTempo(setDoc(doc(fb.db, 'colaboradores', uid), { onibus: onibus.slice(0, 20), atualizado: serverTimestamp() }));
 }
 
 export async function contar(chave) {
@@ -45,11 +50,11 @@ export async function contar(chave) {
 export async function enviar({ chave, dia, ponto, lat, lng, nome }) {
   const uid = await iniciar(); if (!uid) return;
   const { collection, addDoc, serverTimestamp, Timestamp } = fb.fs;
-  await addDoc(collection(fb.db, 'sinais'), {
+  await comTempo(addDoc(collection(fb.db, 'sinais'), {
     uid, chave, dia, ponto: String(ponto).slice(0, 60), nome: String(nome || '').slice(0, 40),
     lat: Math.round(lat * 1e5) / 1e5, lng: Math.round(lng * 1e5) / 1e5,
     quando: serverTimestamp(), expira: Timestamp.fromMillis(Date.now() + 2 * 86400000),
-  });
+  }));
 }
 
 // Ouve os sinais de hoje dos ônibus dados. cb(lista, novos) — novos = os que chegaram agora.
@@ -73,13 +78,13 @@ export async function ouvir(chaves, dia, cb) {
 export async function souAdmin() {
   const uid = await iniciar(); if (!uid) return false;
   const { doc, getDoc } = fb.fs;
-  return (await getDoc(doc(fb.db, 'admins', uid))).exists();
+  return (await comTempo(getDoc(doc(fb.db, 'admins', uid)))).exists();
 }
 // 'ok' | 'sem' (não tem acesso no servidor). Erro de rede: lança.
 export async function situacaoAcesso() {
   const uid = await iniciar(); if (!uid) return 'ok';
   const { doc, getDoc } = fb.fs;
-  if ((await getDoc(doc(fb.db, 'acessos', uid))).exists()) return 'ok';
+  if ((await comTempo(getDoc(doc(fb.db, 'acessos', uid)))).exists()) return 'ok';
   return (await souAdmin()) ? 'ok' : 'sem';
 }
 // Usa o código: 'ok' | 'nao-existe' | 'usado'. Erro de rede: lança.
@@ -87,13 +92,13 @@ export async function usarCodigo(codigo) {
   const uid = await iniciar();
   const { doc, getDoc, writeBatch, serverTimestamp } = fb.fs;
   const ref = doc(fb.db, 'convites', codigo);
-  const c = await getDoc(ref);
+  const c = await comTempo(getDoc(ref));
   if (!c.exists()) return 'nao-existe';
   if (c.data().usado) return c.data().usadoPor === uid ? 'ok' : 'usado';
   const b = writeBatch(fb.db);
   b.update(ref, { usado: true, usadoPor: uid, usadoEm: serverTimestamp() });
   b.set(doc(fb.db, 'acessos', uid), { codigo, em: serverTimestamp() });
-  await b.commit();
+  await comTempo(b.commit());
   return 'ok';
 }
 export async function criarCodigo(gerar) {
@@ -102,9 +107,9 @@ export async function criarCodigo(gerar) {
   for (let i = 0; i < 5; i++) {
     const codigo = gerar();
     try {
-      await setDoc(doc(fb.db, 'convites', codigo), { criadoPor: uid, criadoEm: serverTimestamp(), usado: false });
+      await comTempo(setDoc(doc(fb.db, 'convites', codigo), { criadoPor: uid, criadoEm: serverTimestamp(), usado: false }));
       return codigo;
-    } catch (e) { if (i === 4) throw e; } // já existia (raríssimo): tenta outro
+    } catch (e) { if (i === 4 || e.code !== 'permission-denied') throw e; } // já existia (raríssimo): tenta outro
   }
   return null;
 }
@@ -134,7 +139,7 @@ const idRegistro = (uid, chave, ponto, dia) => {
 export async function registrarChegada({ chave, ponto, dia, minuto }) {
   const uid = await iniciar();
   const { doc, setDoc, serverTimestamp } = fb.fs;
-  await setDoc(doc(fb.db, 'registros', idRegistro(uid, chave, ponto, dia)), { uid, chave, ponto, dia, minuto, quando: serverTimestamp() });
+  await comTempo(setDoc(doc(fb.db, 'registros', idRegistro(uid, chave, ponto, dia)), { uid, chave, ponto, dia, minuto, quando: serverTimestamp() }));
 }
 // Registros dos últimos "dias" dias desse ônibus: [{ponto, minuto, dia}]
 export async function registros(chave, desdeDia) {
@@ -142,4 +147,36 @@ export async function registros(chave, desdeDia) {
   const { collection, query, where, limit, getDocs } = fb.fs;
   const r = await getDocs(query(collection(fb.db, 'registros'), where('chave', '==', chave), limit(500)));
   return r.docs.map((d) => d.data()).filter((x) => x.dia >= desdeDia).map((x) => ({ ponto: x.ponto, minuto: x.minuto, dia: x.dia }));
+}
+
+// ---------------------------------------------------------------- reportar erros
+// r.id fixo: reenviar o mesmo relato não duplica (a 2ª gravação vira "update" e a regra recusa = já chegou).
+export async function reportarErro(r) {
+  const uid = await iniciar(); if (!uid) throw new Error('sem firebase');
+  const { doc, setDoc, serverTimestamp } = fb.fs;
+  const t = (v, n) => String(v || '').slice(0, n);
+  try {
+    await comTempo(setDoc(doc(fb.db, 'erros', r.id), {
+    uid, tipo: t(r.tipo, 40), texto: t(r.texto, 1000), onibus: t(r.onibus, 80), ponto: t(r.ponto, 60),
+    versao: t(r.versao, 30), aparelho: t(r.aparelho, 300), logs: t(r.logs, 2000), nome: t(r.nome, 40),
+    quando: serverTimestamp(), status: 'novo',
+    }));
+  } catch (e) {
+    if (e.code === 'permission-denied' && r.tentativas > 0) return; // já tinha sido gravado antes
+    throw e;
+  }
+}
+export async function listarErros() {
+  if (!(await iniciar())) return [];
+  const { collection, query, orderBy, limit, getDocs } = fb.fs;
+  const r = await getDocs(query(collection(fb.db, 'erros'), orderBy('quando', 'desc'), limit(30)));
+  return r.docs.map((d) => { const x = d.data({ serverTimestamps: 'estimate' }); return { id: d.id, ...x, quando: x.quando ? x.quando.toDate() : null }; });
+}
+export async function marcarErro(id, status) {
+  await iniciar(); const { doc, updateDoc } = fb.fs;
+  await updateDoc(doc(fb.db, 'erros', id), { status });
+}
+export async function apagarErro(id) {
+  await iniciar(); const { doc, deleteDoc } = fb.fs;
+  await deleteDoc(doc(fb.db, 'erros', id));
 }

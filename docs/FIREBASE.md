@@ -27,7 +27,15 @@ Tudo abaixo cabe no plano gratuito do Firebase (Spark), sem cartão. Os nomes do
 Esses valores **não são senha**: vão dentro de qualquer app web do Firebase.
 Quem protege os dados são as regras do passo 3.
 
-## 5. (Opcional) Apagar sinais velhos sozinho
+## 5. Virar administrador (gerar códigos de acesso e ver erros reportados)
+1. Instale o app. Na tela do código aparece **ID deste aparelho**: toque para copiar.
+2. Firestore Database → **Dados** → **+ Iniciar coleção** → ID da coleção `admins`.
+3. ID do documento: o ID do aparelho. Campo `nome` (string) com o seu nome. Salvar.
+4. No app, toque em **Já sou administrador, verificar**. Em Ajustes aparecem **Códigos de acesso** e **Erros reportados**.
+
+Se reinstalar o app ou apagar os dados dele, o ID muda: repita o passo 3 com o ID novo.
+
+## 6. (Opcional) Apagar sinais velhos sozinho
 Cada sinal tem o campo `expira` (2 dias depois). No Firestore, **TTL → Criar política**:
 grupo de coleções `sinais`, campo `expira`. Se o Firebase pedir para ativar faturamento, pule este passo:
 sem ele os sinais só ficam guardados (é pouco espaço) e o app continua mostrando apenas os de hoje.
@@ -37,6 +45,10 @@ sem ele os sinais só ficam guardados (é pouco espaço) e o app continua mostra
 - Se o Firestore pedir um **índice** (`sinais`: `dia` + `chave`), o erro traz um link que cria o índice com um toque.
 
 ## O que fica guardado
+- `convites/{código}`: códigos de acesso (livre/usado, por quem e quando).
+- `acessos/{id}`: aparelhos liberados. Apagar um tira o acesso.
+- `registros/{id}`: horários do botão "Chegou!" (ônibus, ponto, dia, minuto).
+- `erros/{id}`: erros reportados (texto, ônibus, versão, modelo do celular, erros técnicos). Só o administrador lê.
 - `colaboradores/{id}`: só a lista de ônibus que aquele celular marcou "Vou pegar". Sem nome.
 - `sinais/{id}`: ônibus, dia, ponto, posição arredondada (~1 m), horário e o nome que a pessoa
   escreveu em Ajustes (vazio = "um colega"). Qualquer pessoa com o app consegue ler os sinais.

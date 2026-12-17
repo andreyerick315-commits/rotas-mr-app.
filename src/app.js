@@ -16,6 +16,11 @@ const LINK_APP = 'https://github.com/andreyerick315-commits/rotas-mr-app./releas
 const ESTILO_MAPA = 'https://tiles.openfreemap.org/styles/liberty';
 const NATIVO = Capacitor.isNativePlatform();
 const ID_FAV0 = 100000;
+// Últimos erros técnicos (vão junto no "Reportar um erro").
+const LOGS = [];
+const anotar = (t) => { LOGS.push(`${new Date().toISOString().slice(11, 19)} ${String(t).slice(0, 220)}`); if (LOGS.length > 8) LOGS.shift(); };
+window.addEventListener('error', (e) => anotar(`${e.message} @${String(e.filename || '').split('/').pop()}:${e.lineno}`));
+window.addEventListener('unhandledrejection', (e) => anotar(`promessa: ${(e.reason && (e.reason.code || e.reason.message)) || e.reason}`));
 const ID_SINAL0 = 90000; // avisos de sinal de chegada: 90000–99998
 const PREFIXO_MINHA = '★ ';
 
@@ -25,6 +30,7 @@ const S = {
   cfg: { aviso: 20, maxKm: 1.5, janela: 90 }, favs: [], lembretes: [], sel: null, resultado: null,
   mapa: null, mapaPronto: false, mapaOnline: false, mapaFalhou: false, marcadores: [], exato: 'granted', versaoApp: '',
   dadosBase: null, minha: null, escolhendo: false, folgasEdit: null,
+  erros: null, errosPendentes: [], reporte: null,
   paradaOnibus: {}, paradasProprias: [], escolhendoChave: null, acesso: false, admin: false, regs: {}, codigos: null, codigoNovo: null, ultimaChegada: {},
   nome: '', vou: [], sinais: [], sinalOn: false, sinalErro: false, contagem: {}, ultimoSinal: 0, vistos: new Set(), pararOuvir: null,
 };
@@ -412,6 +418,7 @@ function renderMapa() {
       ${blocoPonto(sel, lugar)}
       ${blocoSinal(sel)}
       ${blocoReal(sel)}
+      ${Sinal.ATIVO ? `<button class="link" data-acao="er-onibus">⚠️ Reportar erro neste ônibus</button>` : ''}
       ${outros.length ? `<h3>Outros horários</h3>${outros.map((it) => `<button class="linha-hor" data-acao="trocar" data-i="${S.resultado.itens.indexOf(it)}"><span>${it.o.sentido === 'Ida' ? `Passa <b>~${it.parada && it.parada.min != null ? L.hhmm(it.parada.min) : it.o.saida}</b> no ${esc(it.parada ? it.parada.nome : 'seu ponto')}` : `Sai <b>${it.o.saida}</b> · desce no ${esc(it.parada ? it.parada.nome : 'porta a porta')}`}</span><small>${it.o.sentido === 'Ida' ? `chega ${it.o.chegada}` : it.o.chegada ? `fim ${it.o.chegada}` : ''}</small></button>`).join('')}` : ''}
       <p class="mini">A linha vermelha liga os pontos na ordem da rota; o caminho exato pelas ruas está no Google Maps. Horário no ponto é estimado.</p>`;
   }
@@ -1014,7 +1021,7 @@ async function conferirAcesso() {
     const sit = await Sinal.situacaoAcesso();
     if (sit === 'sem') { S.acesso = false; S.admin = false; await pref.set('acesso', false); mostrarPortao('O acesso deste aparelho foi retirado. Peça um código novo.'); return; }
     S.admin = await Sinal.souAdmin();
-    if (!$('ajustes').hidden) abrirAjustes();
+    if (ajustesAbertos()) abrirAjustes();
   } catch { /* sem internet: continua liberado */ }
 }
 function gerarAleatorio() {
@@ -1025,8 +1032,8 @@ const textoCodigo = (c) => `🚌 Rotas Mr: seu código de acesso é ${L.mostrarC
 function blocoCodigos() {
   if (S.codigos === null) {
     S.codigos = 'carregando';
-    Sinal.listarCodigos().then((l) => { S.codigos = l; if (!$('ajustes').hidden) abrirAjustes(); })
-      .catch(() => { S.codigos = 'erro'; if (!$('ajustes').hidden) abrirAjustes(); });
+    Sinal.listarCodigos().then((l) => { S.codigos = l; if (ajustesAbertos()) abrirAjustes(); })
+      .catch(() => { S.codigos = 'erro'; if (ajustesAbertos()) abrirAjustes(); });
   }
   const quando = (d) => (d ? `${nomeDia(d)} ${hhmmDe(d)}` : '');
   const lista = Array.isArray(S.codigos) ? S.codigos.map((c) => `<div class="cod"><code>${L.mostrarCodigo(c.codigo)}</code>${c.usado
@@ -1051,6 +1058,80 @@ async function tirarAcessoDe(uid, c) {
   catch { toast('Não consegui retirar o acesso.'); }
 }
 
+// ---------------------------------------------------------------- Reportar erros
+const TIPOS_ERRO = ['Horário errado', 'Ponto errado ou fora do lugar', 'O ônibus não passou', 'Rota errada no mapa', 'Aviso não tocou', 'O app travou ou deu erro', 'Ideia ou sugestão', 'Outro'];
+function abrirReporte(pre) {
+  S.reporte = pre;
+  const ex = pre ? `Ex.: o ônibus das ${pre.texto.split(' das ')[1] || ''} passou no ${pre.ponto || 'ponto'} 10 min depois do horário do app.` : 'Ex.: o app fechou quando abri o mapa.';
+  $('ajustes').innerHTML = `<div class="painel" role="dialog" aria-label="Reportar um erro">
+    <div class="cab"><h2>Reportar um erro</h2><button class="ic-btn" data-acao="fechar" aria-label="Fechar">✕</button></div>
+    <label>O que aconteceu?<select id="er-tipo">${TIPOS_ERRO.map((t) => `<option>${t}</option>`).join('')}</select></label>
+    ${pre ? `<label class="troca"><input type="checkbox" id="er-com-onibus" checked><span>Sobre o ônibus <b>${esc(pre.texto)}</b>${pre.ponto ? ` · ponto ${esc(pre.ponto)}` : ''}</span></label>` : ''}
+    <label>Conte com detalhes<textarea id="er-texto" maxlength="1000" rows="5" placeholder="${esc(ex)}"></textarea></label>
+    <p class="mini">Vai junto: ${S.nome ? `seu nome (${esc(S.nome)}), ` : ''}a versão do app, o modelo do celular e os últimos erros técnicos do app. Sua localização não vai.</p>
+    <button class="btn vermelho" data-acao="er-enviar">Enviar</button>
+    <button class="btn claro" data-acao="er-voltar">Voltar</button>
+  </div>`;
+  $('ajustes').hidden = false;
+}
+async function enviarReporte() {
+  const texto = ($('er-texto').value || '').trim();
+  if (texto.length < 5) { toast('Escreva o que aconteceu (pelo menos uma frase).'); return; }
+  toast('Enviando…');
+  const pre = S.reporte;
+  const comOnibus = pre && $('er-com-onibus') && $('er-com-onibus').checked;
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(12)), (x) => x.toString(36).padStart(2, '0')).join('').slice(0, 20);
+  const r = {
+    id, tentativas: 0, tipo: $('er-tipo').value, texto, onibus: comOnibus ? pre.chave : '', ponto: comOnibus ? pre.ponto || '' : '',
+    versao: S.versaoApp || 'web', aparelho: navigator.userAgent, logs: LOGS.join('\n'), nome: S.nome || '',
+  };
+  try {
+    await Sinal.reportarErro(r);
+    fecharAjustes(); toast('Erro enviado. Obrigado por avisar!');
+  } catch {
+    S.errosPendentes.push({ ...r, tentativas: 1 }); await pref.set('errosPendentes', S.errosPendentes);
+    fecharAjustes(); toast('Sem internet agora: guardei o relato e envio sozinho quando voltar.');
+  }
+}
+async function enviarPendentes() {
+  if (!S.errosPendentes.length) return;
+  const resto = [];
+  for (const r of S.errosPendentes) { try { await Sinal.reportarErro(r); } catch { if (r.tentativas < 20) resto.push({ ...r, tentativas: r.tentativas + 1 }); } }
+  if (resto.length < S.errosPendentes.length) toast('Relato de erro guardado foi enviado.');
+  S.errosPendentes = resto; await pref.set('errosPendentes', resto);
+}
+function blocoErros() {
+  if (S.erros === null) {
+    S.erros = 'carregando';
+    Sinal.listarErros().then((l) => { S.erros = l; if (ajustesAbertos()) abrirAjustes(); })
+      .catch(() => { S.erros = 'erro'; if (ajustesAbertos()) abrirAjustes(); });
+  }
+  if (!Array.isArray(S.erros)) {
+    return `<h3>Erros reportados</h3><p class="mini">${S.erros === 'erro' ? 'Não consegui carregar. <button class="link" data-acao="erros-atualizar">Tentar de novo</button>' : 'Carregando…'}</p>`;
+  }
+  const novos = S.erros.filter((e) => e.status === 'novo').length;
+  const quando = (d) => (d ? `${nomeDia(d)} ${hhmmDe(d)}` : '');
+  const lista = S.erros.map((e) => {
+    const o = e.onibus ? acharOnibus(e.onibus) : null;
+    return `<div class="erro ${e.status === 'novo' ? 'novo-erro' : ''}">
+      <div class="t"><b>${esc(e.tipo)}</b><small>${esc(quando(e.quando))}</small></div>
+      <div>${esc(e.texto)}</div>
+      <small class="mini">${o ? `${o.sentido} das ${o.saida}${e.ponto ? ` · ${esc(e.ponto)}` : ''} · ` : ''}${esc(e.nome || 'sem nome')} · versão ${esc(e.versao)}</small>
+      ${e.logs ? `<details><summary class="mini">Erros técnicos</summary><pre>${esc(e.logs)}</pre></details>` : ''}
+      <div>${e.status === 'novo' ? `<button class="link" data-acao="erro-ok" data-id="${e.id}">marcar como resolvido</button> · ` : '<span class="st2 livre">resolvido</span> '}<button class="link" data-acao="erro-apagar" data-id="${e.id}">apagar</button></div>
+    </div>`;
+  }).join('');
+  return `<h3>Erros reportados${novos ? ` <span class="st2 usado">${novos} novo${novos > 1 ? 's' : ''}</span>` : ''}</h3>
+    ${lista || '<p class="mini">Nenhum erro reportado.</p>'}
+    <button class="link" data-acao="erros-atualizar">Atualizar lista</button>`;
+}
+async function mudarErro(id, status) {
+  try {
+    if (status) await Sinal.marcarErro(id, status); else await Sinal.apagarErro(id);
+    S.erros = null; abrirAjustes();
+  } catch { toast('Não consegui atualizar. Confira a internet.'); }
+}
+
 // ---------------------------------------------------------------- Ajustes
 function abrirAjustes() {
   const rolagem = (() => { const pn = $('ajustes').querySelector('.painel'); return pn && !$('ajustes').hidden ? pn.scrollTop : 0; })();
@@ -1070,7 +1151,7 @@ function abrirAjustes() {
     <div class="dsem">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<button data-folga="${d}" class="${S.folgasEdit.includes(d) ? 'folga' : ''}" aria-pressed="${S.folgasEdit.includes(d)}">${L.CURTO_DIAS[d]}</button>`).join('')}</div>
     <p class="mini" id="folgas-txt">${textoFolgasEdit()}</p>
     <div class="grade"><button class="btn vermelho" data-acao="salvar-turno">Salvar turno</button>${S.turno ? '<button class="btn claro" data-acao="apagar-turno">Apagar turno</button>' : ''}</div>
-    ${S.admin ? blocoCodigos() : ''}
+    ${S.admin ? blocoCodigos() + blocoErros() : ''}
     <h3>Minha parada</h3>
     <p class="mini">${S.minha ? `Marcada: <b>${esc(nomeMinha())}</b>.` : 'Ainda não marcada.'} Marque o lugar onde você costuma pegar o ônibus, mesmo fora dos pontos da lista.</p>
     <button class="btn claro" data-acao="escolher-parada">${icone('pin')}${S.minha ? 'Mudar minha parada' : 'Marcar minha parada no mapa'}</button>
@@ -1090,6 +1171,9 @@ function abrirAjustes() {
     <h3>Horários</h3>
     <p class="mini">Versão ${esc(S.dados.versao)} · atualizada em ${esc(S.dados.atualizado)}. O app procura horários novos sozinho quando tem internet.</p>
     <button class="btn claro" data-acao="atualizar">Procurar atualização agora</button>
+    ${Sinal.ATIVO ? `<h3>Achou um erro?</h3>
+    <button class="btn claro" data-acao="er-abrir">⚠️ Reportar um erro</button>
+    ${S.errosPendentes.length ? `<p class="mini">${S.errosPendentes.length} relato(s) esperando internet para enviar.</p>` : ''}` : ''}
     <h3>Compartilhar o app</h3>
     <button class="btn claro" data-acao="zap-app">${icone('zap')}Mandar o Rotas Mr no WhatsApp</button>
     <h3>Sobre</h3>
@@ -1100,6 +1184,8 @@ function abrirAjustes() {
   $('ajustes').hidden = false;
   if (rolagem) $('ajustes').querySelector('.painel').scrollTop = rolagem;
 }
+// O painel aberto é o de Ajustes (e não o formulário de erro)?
+const ajustesAbertos = () => !$('ajustes').hidden && !!$('ajustes').querySelector('[aria-label="Ajustes"]');
 const fecharAjustes = () => { $('ajustes').hidden = true; S.folgasEdit = null; };
 function textoFolgasEdit() {
   const f = S.folgasEdit || [];
@@ -1131,7 +1217,7 @@ async function salvarCasa() {
   await pref.set('casa', S.casa);
   toast(`Minha casa salva perto de ${perto(S.casa)}.`);
   if (S.sentido === 'Volta') S.origem = 'casa';
-  if (!$('ajustes').hidden) abrirAjustes();
+  if (ajustesAbertos()) abrirAjustes();
   renderTudo();
 }
 
@@ -1244,6 +1330,13 @@ async function aoClicar(ev) {
     case 'cod-apagar': await apagarCod(b.dataset.c); break;
     case 'cod-tirar': await tirarAcessoDe(b.dataset.u, b.dataset.c); break;
     case 'cod-atualizar': S.codigos = null; abrirAjustes(); break;
+    case 'er-abrir': abrirReporte(null); break;
+    case 'er-onibus': { const s3 = itemSelecionado(); abrirReporte(s3 ? { chave: chaveOnibus(s3.o), texto: `${s3.o.sentido} das ${s3.o.saida}`, ponto: s3.parada ? s3.parada.nome : '' } : null); break; }
+    case 'er-enviar': await enviarReporte(); break;
+    case 'er-voltar': abrirAjustes(); break;
+    case 'erro-ok': await mudarErro(b.dataset.id, 'resolvido'); break;
+    case 'erro-apagar': await mudarErro(b.dataset.id, null); break;
+    case 'erros-atualizar': S.erros = null; abrirAjustes(); break;
     case 'mp-cancelar': sairEscolha(); break;
     case 'mp-apagar': await apagarMinhaParada(); break;
     case 'vou': break;
@@ -1285,7 +1378,7 @@ async function aoClicar(ev) {
       S.cfg = { ...S.cfg, aviso: Number($('aj-aviso').value), maxKm: Number($('aj-km').value), janela: Number($('aj-janela').value) };
       await pref.set('cfg', S.cfg); await reagendarFavoritos(); fecharAjustes(); renderTudo(); toast('Ajustes salvos.'); break;
     }
-    case 'atualizar': await atualizarDados(true); if (!$('ajustes').hidden) abrirAjustes(); break;
+    case 'atualizar': await atualizarDados(true); if (ajustesAbertos()) abrirAjustes(); break;
     case 'zap-app': zap(`🚌 Rotas Mr: horários e pontos dos ônibus da MR até a MBRF, com aviso antes de o ônibus passar.\nBaixe aqui (Android): ${LINK_APP}`); break;
     default: break;
   }
@@ -1314,6 +1407,7 @@ function ligarEventos() {
     App.addListener('resume', () => {
       if (!S.gps || Date.now() - S.gps.quando > 5 * 60000) pegarGPS();
       renderTudo(); atualizarDados(); reouvir();
+      if (S.acesso) enviarPendentes();
     });
     LocalNotifications.addListener('localNotificationActionPerformed', (a) => {
       const ex = (a.notification && a.notification.extra) || {};
@@ -1339,6 +1433,7 @@ async function iniciar() {
   S.paradaOnibus = await pref.get('paradaOnibus', {});
   S.ultimaChegada = await pref.get('ultimaChegada', {});
   S.acesso = await pref.get('acesso', false);
+  S.errosPendentes = await pref.get('errosPendentes', []);
   if (Sinal.ATIVO && !S.acesso) mostrarPortao();
   await carregarDados();
   if (!S.dados) { $('resultado').innerHTML = '<div class="vazio">Não consegui abrir os horários. Feche e abra o app de novo.</div>'; return; }
@@ -1358,7 +1453,7 @@ async function iniciar() {
   if (Sinal.ATIVO) {
     Sinal.iniciar().then(() => {
       if (!S.acesso) return;
-      conferirAcesso(); reouvir(); if (S.vou.length) Sinal.salvarVou(S.vou).catch(() => {});
+      conferirAcesso(); reouvir(); enviarPendentes(); if (S.vou.length) Sinal.salvarVou(S.vou).catch(() => {});
     }).catch(() => { S.sinalErro = true; });
   }
 }

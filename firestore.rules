@@ -68,6 +68,24 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // Erros reportados pelos usuários. Só o administrador lê, marca como resolvido e apaga.
+    match /erros/{id} {
+      allow create: if temAcesso()
+        && d().keys().hasOnly(['uid', 'tipo', 'texto', 'onibus', 'ponto', 'versao', 'aparelho', 'logs', 'nome', 'quando', 'status'])
+        && d().uid == request.auth.uid
+        && d().tipo is string && d().tipo.size() <= 40
+        && d().texto is string && d().texto.size() <= 1000
+        && d().onibus is string && d().onibus.size() <= 80
+        && d().ponto is string && d().ponto.size() <= 60
+        && d().versao is string && d().versao.size() <= 30
+        && d().aparelho is string && d().aparelho.size() <= 300
+        && d().logs is string && d().logs.size() <= 2000
+        && d().nome is string && d().nome.size() <= 40
+        && d().quando == request.time && d().status == 'novo';
+      allow read, delete: if ehAdmin();
+      allow update: if ehAdmin() && d().diff(resource.data).affectedKeys().hasOnly(['status']);
+    }
+
     // "Chegou": hora em que o ônibus chegou num ponto. Um registro por pessoa, ônibus, ponto e dia.
     // O minuto tem que bater com a hora do servidor (Recife, UTC-3), com 2 min de folga.
     match /registros/{id} {

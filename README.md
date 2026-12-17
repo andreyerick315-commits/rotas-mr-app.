@@ -10,6 +10,10 @@ App Android (não oficial) para consultar os ônibus da MR Transportes até a MB
 - **Som do aviso:** som de notificação, um toque de alarme do celular ou um áudio seu.
 - **Sinalizar chegada:** quem está no ônibus avisa onde ele está; quem marcou "Vou pegar este ônibus" recebe. Precisa do Firebase configurado: [docs/FIREBASE.md](docs/FIREBASE.md).
 
+- **Chegou!:** quem está no ponto marca a hora em que o ônibus chegou; o app mostra a mediana dos últimos 30 dias.
+- **Reportar um erro:** em Ajustes ou no Mapa; o administrador vê a lista em Ajustes.
+- **Código de acesso:** o app só abre com um código de uso único, gerado pelo administrador em Ajustes.
+
 Criado por **Andrey Erick**.
 
 ## Baixar

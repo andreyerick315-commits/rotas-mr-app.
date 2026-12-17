@@ -240,4 +240,13 @@ body.escolhendo #aba-mapa .folha { max-height: 50%; }
 .novo2 { background: #FFF6D8; border-radius: 12px; padding: 12px; margin-top: 8px; font-size: 14px; }
 .novo2 code { display: block; font: 800 28px ui-monospace, monospace; letter-spacing: 5px; text-align: center; color: var(--vinho); margin: 6px 0; }
 
+/* reportar erros */
+.painel textarea { display: block; width: 100%; margin-top: 4px; border: 2px solid var(--linha); border-radius: 12px; padding: 10px; font: 16px/1.4 system-ui, Roboto, sans-serif; resize: vertical; }
+.painel .troca { display: flex; margin: 10px 0; color: var(--tinta); font-weight: 400; }
+.painel input[type=checkbox] { display: inline-block; width: 22px; height: 22px; margin: 0; flex: none; }
+.erro { border-left: 4px solid #ccc; background: #FBF7F3; border-radius: 10px; padding: 9px 11px; margin-top: 8px; font-size: 14px; display: grid; gap: 4px; }
+.erro.novo-erro { border-left-color: var(--vermelho); background: #FFF6F2; }
+.erro .t { display: flex; justify-content: space-between; gap: 8px; }
+.erro pre { white-space: pre-wrap; font-size: 11px; background: #fff; padding: 6px; border-radius: 6px; margin: 4px 0; }
+
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
