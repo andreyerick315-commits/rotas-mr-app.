@@ -8,6 +8,7 @@ import { App } from '@capacitor/app';
 import * as maplibregl from 'maplibre-gl';
 import * as L from './logica.js';
 import * as Sinal from './sinal.js';
+import { VAPID_PUBLICA } from './push-config.js';
 
 const SomAviso = registerPlugin('SomAviso'); // android/.../SomAvisoPlugin.java
 const AvisoForte = registerPlugin('AvisoForte'); // android/.../AvisoFortePlugin.java (aviso sem som: vibrar e tela cheia)
@@ -349,8 +350,9 @@ function desenharTodas(mostrar) {
   const m = S.mapa;
   if (!m || !S.mapaPronto) return;
   if (!m.getSource('todas')) {
-    const linhas = S.dadosBase.onibus.filter((o) => !o.porta && o.paradas.length)
-      .map((o) => L.paradasComHora(o, S.dadosBase).map((p) => [p.lng, p.lat]));
+    // só os caminhos reais aprovados pelo administrador; sem linha reta ligando os pontos
+    const linhas = S.dadosBase.onibus.filter((o) => !o.porta && o.caminho)
+      .map((o) => L.decodificarTrilha(o.caminho).map((p) => [p.lng, p.lat])).filter((l) => l.length > 1);
     const pontos = Object.entries(S.dadosBase.pontos).map(([nome, p]) => ({ type: 'Feature', properties: { nome }, geometry: { type: 'Point', coordinates: [p.lng, p.lat] } }));
     m.addSource('todas', { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: linhas } } });
     m.addSource('todos-pontos', { type: 'geojson', data: { type: 'FeatureCollection', features: pontos } });
@@ -367,8 +369,8 @@ function desenharRota() {
   desenharTodas(S.escolhendo);
   if (S.escolhendo) return;
   const sel = itemSelecionado();
-  // caminho real (aprovado pelo administrador) quando existe; senão, linha reta entre os pontos
-  const coords = !sel ? [] : sel.o.caminho ? L.decodificarTrilha(sel.o.caminho).map((p) => [p.lng, p.lat]) : sel.paradas.map((p) => [p.lng, p.lat]);
+  // linha só com o caminho real (viagem de um colega aprovada pelo administrador); sem ele, só os pontos
+  const coords = sel && sel.o.caminho ? L.decodificarTrilha(sel.o.caminho).map((p) => [p.lng, p.lat]) : [];
   const geo = { type: 'Feature', geometry: { type: 'LineString', coordinates: coords.length > 1 ? coords : [] }, properties: {} };
   if (m.getSource('rota')) m.getSource('rota').setData(geo);
   else {
@@ -405,6 +407,7 @@ function desenharRota() {
 function renderMapa() {
   document.body.classList.toggle('escolhendo', S.escolhendo);
   if (S.admTraj && !S.escolhendo) { const a = analisarTrajetos(S.admTraj); if (a) { renderFolhaTrajeto(a); return; } }
+  if (S.admSug && !S.escolhendo) { const a = analisarSugestao(S.admSug); if (a) { renderFolhaSugestao(a); return; } }
   if (S.escolhendo) {
     $('mapa-busca').innerHTML = `${icone('pin')}${S.escolhaModo === 'casa' ? 'Arraste até a sua casa' : S.escolhaModo === 'ponto' ? '🛠 Arraste até o lugar certo do ponto' : 'Arraste até a sua parada'}`;
     renderFolhaEscolha(); renderNotaMapa(); desenharRota();
@@ -442,7 +445,7 @@ function renderMapa() {
       ${blocoReal(sel)}
       ${Sinal.ATIVO ? `<button class="link" data-acao="er-onibus">⚠️ Reportar erro neste ônibus</button>` : ''}
       ${outros.length ? `<h3>Outros horários</h3>${outros.map((it) => `<button class="linha-hor" data-acao="trocar" data-i="${S.resultado.itens.indexOf(it)}"><span>${it.o.sentido === 'Ida' ? `Passa <b>~${it.parada && it.parada.min != null ? L.hhmm(it.parada.min) : it.o.saida}</b> no ${esc(it.parada ? it.parada.nome : 'seu ponto')}` : `Sai <b>${it.o.saida}</b> · desce no ${esc(it.parada ? it.parada.nome : 'porta a porta')}`}</span><small>${it.o.sentido === 'Ida' ? `chega ${it.o.chegada}` : it.o.chegada ? `fim ${it.o.chegada}` : ''}</small></button>`).join('')}` : ''}
-      <p class="mini">A linha turquesa liga os pontos na ordem da rota; o caminho exato pelas ruas abre no Google Maps (botão acima). Horário no ponto é estimado.</p>`;
+      <p class="mini">${sel.o.caminho ? 'A linha turquesa é o caminho real do ônibus, gravado por um colega na viagem.' : 'Os círculos são os pontos da rota. A linha do caminho aparece quando um colega compartilhar a viagem e o administrador aprovar; até lá, veja o caminho no Google Maps (botão acima).'} Horário no ponto é estimado.</p>`;
   }
   renderNotaMapa();
   desenharRota();
@@ -466,7 +469,28 @@ function blocoPonto(sel, lugar) {
   return `${it ? dicaPonto(it, true) : ''}
     <h3>Onde eu ${ida ? 'pego' : 'desço d'}${ida ? ' ' : ''}este ônibus</h3>
     <div class="ped">${chips}<button data-acao="ponto-mapa">${icone('pin')}Marcar no mapa</button></div>
-    <p class="mini">${S.paradaOnibus[chave] ? `Escolhido por você, só para o ônibus das ${sel.o.saida}. <button class="link" data-acao="ponto-auto">Voltar ao sugerido</button>` : `Fica salvo só para o ônibus das ${sel.o.saida}. Os outros continuam com o ponto deles.`}</p>`;
+    <p class="mini">${S.paradaOnibus[chave] ? `Escolhido por você, só para o ônibus das ${sel.o.saida}. <button class="link" data-acao="ponto-auto">Voltar ao sugerido</button>` : `Fica salvo só para o ônibus das ${sel.o.saida}. Os outros continuam com o ponto deles.`}</p>
+    ${ida && Sinal.ATIVO ? `<button class="btn claro largo" data-acao="aguardando">🙋 Estou aguardando no ponto</button>
+    <p class="mini">Manda onde você está esperando. Se o ponto do app estiver fora do lugar (até 100 m), o administrador confere e corrige para todos.</p>` : ''}`;
+}
+// "Estou aguardando no ponto": manda a localização como sugestão de posição do ponto mais perto (até 100 m)
+async function enviarAguardando() {
+  if (S.enviandoEspera) return; S.enviandoEspera = true;
+  try {
+    toast('Pegando sua localização…');
+    await pegarGPS(true);
+    const g = S.gps;
+    if (S.gpsEstado !== 'ok' || !g || Date.now() - g.quando > 60000) { toast('Não consegui sua localização. Confira se o GPS está ligado.'); return; }
+    if (g.prec > 40) { toast(`O GPS está impreciso agora (±${Math.round(g.prec)} m). Tente de novo em lugar aberto.`); return; }
+    const pt = L.pontoParaEspera(S.dados.pontos, g, 0.1);
+    if (!pt) { toast('Nenhum ponto do app a até 100 m de você. Se você espera num ponto novo, use "Reportar um erro".'); return; }
+    const m = Math.round(pt.km * 1000);
+    if (m <= 15) { toast(`Você está no ponto ${pt.nome} (a ${m} m). O ponto já está no lugar certo. Obrigado!`); return; }
+    await Sinal.enviarEspera({ ponto: pt.nome, lat: g.lat, lng: g.lng, prec: g.prec, dist: m });
+    toast(`Enviado! O administrador vai conferir o ponto ${pt.nome} (você está a ${m} m dele).`);
+  } catch (e) {
+    toast(e && e.code === 'permission-denied' ? 'O administrador ainda não liberou este recurso.' : 'Não consegui enviar. Confira a internet.');
+  } finally { S.enviandoEspera = false; }
 }
 async function escolherPontoOnibus(nome) {
   const sel = itemSelecionado(); if (!sel) return;
@@ -1456,10 +1480,11 @@ function renderAdmin() {
       <button class="btn vermelho largo" data-acao="adm-ponto-novo">＋ Novo ponto (no mapa)</button>
       ${lista.map(([nm, p]) => { const usam = d.onibus.filter((o) => o.paradas.includes(nm)).length;
         return `<button class="adm-it" data-acao="adm-ponto" data-nome="${esc(nm)}"><div><b>${esc(nm)}</b><small>${esc(p.cidade || '')} · ${usam} ônibus</small></div>${nm in rascunho().pontos ? '<span class="tag">editado</span>' : '›'}</button>`; }).join('')}`;
-  } else corpo = blocoTrajetosAdm();
+  } else if (S.admAba === 'sugestoes') corpo = blocoSugestoesAdm();
+  else corpo = blocoTrajetosAdm();
   el.innerHTML = `<div class="adm" role="dialog" aria-label="Editar rotas">
     <div class="adm-topo"><button class="ic-btn branco" data-acao="adm-fechar" aria-label="Fechar">←</button><div><b>🛠 Editar rotas</b><small>Só você vê · vale para todos ao publicar</small></div></div>
-    ${S.admEdit ? '' : `<div class="adm-abas">${[['onibus', `Ônibus (${d.onibus.length})`], ['pontos', `Pontos (${Object.keys(d.pontos).length})`], ['trajetos', 'Trajetos']].map(([k, t]) => `<button class="${S.admAba === k ? 'on' : ''}" data-acao="adm-aba" data-a="${k}">${t}</button>`).join('')}</div>`}
+    ${S.admEdit ? '' : `<div class="adm-abas">${[['onibus', `Ônibus (${d.onibus.length})`], ['pontos', `Pontos (${Object.keys(d.pontos).length})`], ['trajetos', 'Trajetos'], ['sugestoes', 'Esperas']].map(([k, t]) => `<button class="${S.admAba === k ? 'on' : ''}" data-acao="adm-aba" data-a="${k}">${t}</button>`).join('')}</div>`}
     <div class="adm-corpo" id="adm-corpo">${corpo}</div>
     ${S.admEdit ? '' : `<div class="adm-rodape">
       <button class="btn verde largo" data-acao="adm-publicar" ${n ? '' : 'disabled'}>⬆️ Publicar ${n ? `alterações` : '(nada mudou)'}</button>
@@ -1483,7 +1508,7 @@ function formOnibus(d) {
     <div class="grade"><select id="ae-add"><option value="">＋ Adicionar ponto…</option>${nomes.map((nm) => `<option>${esc(nm)}</option>`).join('')}</select>
       <button class="btn claro" data-acao="ae-add">Adicionar</button></div>
     <p class="mini">Ponto que não existe? Crie em <b>Pontos → Novo ponto</b> e volte aqui.</p>
-    ${e.caminho ? `<p class="mini">✅ Usa o caminho real dos colegas${e.tempos ? ' e os horários reais' : ''}. <button class="link" data-acao="ae-sem-caminho">Voltar para a linha reta</button></p>` : ''}
+    ${e.caminho ? `<p class="mini">✅ Usa o caminho real dos colegas${e.tempos ? ' e os horários reais' : ''}. <button class="link" data-acao="ae-sem-caminho">Tirar o caminho (fica só com os pontos)</button></p>` : ''}
     <div class="botoes"><button class="btn vermelho" data-acao="ae-salvar">Guardar no rascunho</button><button class="btn claro" data-acao="ae-voltar">Voltar</button></div>
     ${!e.novo ? '<button class="link perigo" data-acao="ae-apagar">Apagar este ônibus</button>' : ''}`;
 }
@@ -1548,16 +1573,22 @@ async function publicarRotas() {
 function blocoTrajetosAdm() {
   if (!S.trajs) {
     S.trajs = 'carregando';
-    Sinal.listarTrajetos().then((l) => { S.trajs = l; if (!$('admin').hidden) renderAdmin(); }).catch(() => { S.trajs = 'erro'; if (!$('admin').hidden) renderAdmin(); });
+    Sinal.listarTrajetos().then(async (l) => {
+      S.trajsVistos = await pref.get('trajsVistos', 0); // marca "novo" no que chegou depois da última visita
+      await pref.set('trajsVistos', Date.now());
+      S.trajs = l; if (!$('admin').hidden) renderAdmin();
+    }).catch(() => { S.trajs = 'erro'; if (!$('admin').hidden) renderAdmin(); });
   }
   if (S.trajs === 'carregando') return '<p class="mini">Carregando trajetos…</p>';
   if (S.trajs === 'erro') return '<p class="mini">Não consegui carregar. <button class="link" data-acao="adm-trajs-recarregar">Tentar de novo</button></p>';
   const grupos = new Map();
   for (const t of S.trajs) { if (!grupos.has(t.chave)) grupos.set(t.chave, []); grupos.get(t.chave).push(t); }
   if (!grupos.size) return '<p class="mini">Nenhum trajeto ainda. Eles chegam quando alguém toca em "Estou no ônibus" e compartilha a localização até o fim da viagem.</p>';
-  return `<p class="mini">Viagens de colegas que compartilharam a localização (sem nomes). Toque para ver no mapa.</p>
+  return `<p class="mini">Viagens de colegas que tocaram em <b>Estou no ônibus</b> e compartilharam a localização de onde embarcaram até o fim (sem nomes). Toque para ver o caminho e os pontos no mapa e aprovar.</p>
     ${[...grupos].map(([chave, l]) => { const o = acharOnibus(chave);
-      return `<button class="adm-it" data-acao="adm-traj" data-chave="${esc(chave)}"><div><b>${o ? `${o.sentido} ${o.saida}` : esc(chave)}</b><small>${l.length} ${l.length === 1 ? 'viagem' : 'viagens'} · última ${esc(l[0].dia.split('-').reverse().slice(0, 2).join('/'))}</small></div>${l.length >= 3 ? '<span class="tag verde">pronto</span>' : '›'}</button>`; }).join('')}`;
+      const novos = l.filter((t) => t.quando && t.quando.getTime() > (S.trajsVistos || 0)).length;
+      const tag = novos ? `<span class="tag">${novos} ${novos === 1 ? 'novo' : 'novos'}</span>` : l.length >= 3 ? '<span class="tag verde">pronto</span>' : '›';
+      return `<button class="adm-it" data-acao="adm-traj" data-chave="${esc(chave)}"><div><b>${o ? `${o.sentido} ${o.saida}` : esc(chave)}</b><small>${l.length} ${l.length === 1 ? 'viagem' : 'viagens'} · última ${esc(l[0].dia.split('-').reverse().slice(0, 2).join('/'))}${o && o.caminho ? ' · já tem caminho aprovado' : ''}</small></div>${tag}</button>`; }).join('')}`;
 }
 function analisarTrajetos(chave) {
   const o = acharOnibus(chave); if (!o || !Array.isArray(S.trajs)) return null;
@@ -1593,8 +1624,11 @@ function desenharTrajetos(a) {
   set('trajs', fc(a.trilhas), { 'line-color': '#1E88E5', 'line-width': 3, 'line-opacity': 0.35 });
   set('traj-rep', fc(a.rep ? [a.rep.melhor] : []), { 'line-color': '#1E88E5', 'line-width': 6 });
   S.marcadores.forEach((k) => k.remove()); S.marcadores = [];
-  for (const p of a.fora) { const d = document.createElement('div'); d.className = 'pt-par'; d.title = `parou ${p.seg} s`; d.textContent = `${p.seg}s`; S.marcadores.push(new maplibregl.Marker({ element: d }).setLngLat([p.lng, p.lat]).addTo(m)); }
-  const b = new maplibregl.LngLatBounds(); a.trilhas.flat().forEach((p) => b.extend([p.lng, p.lat]));
+  const marca = (cls, txt, titulo, p) => { const d = document.createElement('div'); d.className = cls; d.textContent = txt; d.title = titulo; S.marcadores.push(new maplibregl.Marker({ element: d }).setLngLat([p.lng, p.lat]).addTo(m)); };
+  a.ps.forEach((p, i) => marca('pt-num' + (p.brf ? ' brf' : ''), p.brf ? 'MBRF' : String(i + 1), p.nome, p));
+  a.trilhas.forEach((t) => { if (t.length) marca('pt-emb', '🚏', 'embarcou aqui', t[0]); });
+  for (const p of a.fora) marca('pt-par', `${p.seg}s`, `parou ${p.seg} s`, p);
+  const b = new maplibregl.LngLatBounds(); a.trilhas.flat().concat(a.ps).forEach((p) => b.extend([p.lng, p.lat]));
   if (!b.isEmpty()) m.fitBounds(b, { padding: { top: 90, bottom: 380, left: 30, right: 30 }, duration: 0 });
 }
 function limparTrajetosMapa() { const m = S.mapa; if (!m) return; for (const id of ['trajs', 'traj-rep']) if (m.getSource(id)) m.getSource(id).setData({ type: 'FeatureCollection', features: [] }); }
@@ -1604,25 +1638,96 @@ function renderFolhaTrajeto(a) {
     return `${esc(nomeT(n))} <b>${L.hhmm(L.paraMin(a.o.saida) + a.tempos[n])}</b> <small>(planilha ~${L.hhmm(p.min)})</small>`; }).join(' · ');
   $('mapa-busca').innerHTML = `🛠 Trajetos · ${a.o.sentido} ${a.o.saida}`;
   $('folha').innerHTML = `<div class="alca"></div><h3 style="margin-top:0">Trajeto real · ${a.o.sentido} ${a.o.saida}</h3>
-    <p class="mini"><b style="color:#1E88E5">━ azul forte</b>: a viagem que mais concorda com as outras · azul claro: todas</p>
+    <p class="mini"><b style="color:#1E88E5">━ azul forte</b>: a viagem que mais concorda com as outras · azul claro: todas · <b>1, 2, 3…</b>: pontos do ônibus · 🚏 onde o colega embarcou</p>
     <div class="det on"><span class="h">${a.rep ? a.rep.concordam : 0}/${a.l.length}</span><div>viagens concordam (até 100 m)<br><small class="mini">${a.rep && a.rep.concordam >= 3 ? 'Dá para confiar.' : 'Recomendo esperar 3 viagens que concordem.'}</small></div></div>
     <div class="det"><span class="h">⏱</span><div>${linhas || 'Sem horários reais (as viagens passaram longe dos pontos).'}</div></div>
     <div class="det"><span class="h">📍${a.fora.length}</span><div>paradas fora da lista (números no mapa = segundos parado)<br><small class="mini">Sinal vermelho também conta. Se for parada de verdade, crie o ponto em Pontos.</small></div></div>
-    <div class="botoes"><button class="btn vermelho" data-acao="traj-usar" ${a.rep ? '' : 'disabled'}>Usar como rota do ônibus</button></div>
+    <div class="botoes"><button class="btn vermelho" data-acao="traj-usar" ${a.rep ? '' : 'disabled'}>✅ Aprovar e publicar este caminho</button></div>
+    <p class="mini">${a.o.caminho ? 'Este ônibus já tem um caminho aprovado: se a viagem começou no meio, o começo do caminho antigo é mantido.' : 'Depois de aprovar, o mapa de todos passa a mostrar este caminho (ao abrir o app).'}</p>
     <div class="botoes"><button class="btn claro" data-acao="traj-voltar">Voltar</button><button class="btn claro" data-acao="traj-apagar">Apagar estes trajetos</button></div>`;
 }
-function usarTrajeto() {
+const rascunhoSemEdicoes = () => JSON.stringify(rascunho()) === JSON.stringify(S.patch ? { pontos: S.patch.pontos || {}, onibus: S.patch.onibus || {} } : vazioPatch());
+async function usarTrajeto() {
   const a = analisarTrajetos(S.admTraj); if (!a || !a.rep) return;
+  const limpoAntes = rascunhoSemEdicoes();
   const o = S.planilha.onibus.find((x) => x.id === a.o.id) ? dadosRasc().onibus.find((x) => x.id === a.o.id) : a.o;
-  const caminho = L.codificarTrilha(L.simplificar(a.rep.melhor, 0.02));
+  const antigo = o.caminho ? L.decodificarTrilha(o.caminho) : null;
+  const caminho = L.codificarTrilha(L.simplificar(L.juntarCaminhos(antigo, a.rep.melhor), 0.02));
   const { editado, ponto0, ...limpo } = o;
-  rascunho().onibus[o.id] = { ...limpo, caminho, tempos: Object.keys(a.tempos).length ? a.tempos : undefined };
-  voltarDoTrajeto(); toast('Caminho e horários reais guardados no rascunho. Toque em Publicar.');
+  rascunho().onibus[o.id] = { ...limpo, caminho, tempos: Object.keys(a.tempos).length ? { ...(o.tempos || {}), ...a.tempos } : o.tempos };
+  voltarDoTrajeto();
+  if (limpoAntes) await publicarRotas();
+  else toast('Caminho guardado no rascunho junto com outras edições suas. Confira e toque em Publicar.');
 }
 function voltarDoTrajeto() { limparTrajetosMapa(); S.admTraj = null; S.admAba = 'trajetos'; abrirAdmin('trajetos'); }
 async function apagarTrajetosDe(chave) {
   const l = Array.isArray(S.trajs) ? S.trajs.filter((t) => t.chave === chave) : [];
   try { await Promise.all(l.map((t) => Sinal.apagarTrajeto(t.id))); S.trajs = null; voltarDoTrajeto(); toast(`${l.length} trajeto(s) apagado(s).`); }
+  catch { toast('Não consegui apagar. Confira a internet.'); }
+}
+
+// "Estou aguardando no ponto": sugestões recebidas (administrador)
+function blocoSugestoesAdm() {
+  if (!S.esperas) {
+    S.esperas = 'carregando';
+    Sinal.listarEsperas().then((l) => { S.esperas = l; if (!$('admin').hidden) renderAdmin(); }).catch(() => { S.esperas = 'erro'; if (!$('admin').hidden) renderAdmin(); });
+  }
+  if (S.esperas === 'carregando') return '<p class="mini">Carregando…</p>';
+  if (S.esperas === 'erro') return '<p class="mini">Não consegui carregar. Confira a internet e se as regras novas do Firebase foram publicadas. <button class="link" data-acao="adm-sugs-recarregar">Tentar de novo</button></p>';
+  const grupos = new Map();
+  for (const e of S.esperas) { if (!grupos.has(e.ponto)) grupos.set(e.ponto, []); grupos.get(e.ponto).push(e); }
+  if (!grupos.size) return '<p class="mini">Nenhuma ainda. Chegam quando alguém toca em <b>🙋 Estou aguardando no ponto</b> a até 100 m de um ponto.</p>';
+  const d = dadosRasc();
+  return `<p class="mini">Onde os colegas disseram que esperam o ônibus (sem nomes). Toque para ver no mapa e, se fizer sentido, mover o ponto.</p>
+    ${[...grupos].map(([nome, l]) => { const atual = d.pontos[nome]; const sug = L.posicaoSugerida(l);
+      const m = atual && sug ? Math.round(L.km(atual, sug) * 1000) : null;
+      return `<button class="adm-it" data-acao="adm-sug" data-ponto="${esc(nome)}"><div><b>${esc(nome)}</b><small>${l.length} ${l.length === 1 ? 'pessoa' : 'pessoas'}${m != null ? ` · sugere mover ${m} m` : ' · ponto não existe mais'}</small></div>${l.length >= 2 ? '<span class="tag verde">confere</span>' : '›'}</button>`; }).join('')}`;
+}
+function analisarSugestao(nome) {
+  if (!Array.isArray(S.esperas)) return null;
+  const l = S.esperas.filter((e) => e.ponto === nome); const atual = dadosRasc().pontos[nome];
+  if (!l.length || !atual) return null;
+  const sug = L.posicaoSugerida(l);
+  return { nome, l, atual, sug, m: Math.round(L.km(atual, sug) * 1000) };
+}
+function abrirSugestao(nome) {
+  const a = analisarSugestao(nome); if (!a) { toast('Este ponto não existe mais no app.'); return; }
+  S.admSug = nome; $('admin').hidden = true; S.sel = null;
+  irPara('mapa');
+  garantirMapa().then(() => { const f = () => { desenharSugestao(a); renderFolhaSugestao(a); }; if (S.mapaPronto) f(); else S.mapa.once('load', f); });
+}
+function desenharSugestao(a) {
+  const m = S.mapa; if (!m) return;
+  S.marcadores.forEach((k) => k.remove()); S.marcadores = [];
+  const marca = (cls, txt, titulo, p) => { const d = document.createElement('div'); d.className = cls; d.textContent = txt; d.title = titulo; S.marcadores.push(new maplibregl.Marker({ element: d }).setLngLat([p.lng, p.lat]).addTo(m)); };
+  a.l.forEach((e) => marca('pt-emb', '🙋', `±${e.prec} m`, e));
+  marca('pt-num', 'hoje', 'onde o ponto está no app', a.atual);
+  marca('pt-num novo', 'novo', 'posição sugerida', a.sug);
+  const b = new maplibregl.LngLatBounds(); [a.atual, a.sug, ...a.l].forEach((p) => b.extend([p.lng, p.lat]));
+  m.fitBounds(b, { padding: { top: 110, bottom: 380, left: 40, right: 40 }, maxZoom: 18, duration: 0 });
+}
+function renderFolhaSugestao(a) {
+  $('mapa-busca').innerHTML = `🛠 Esperas · ${esc(a.nome)}`;
+  $('folha').innerHTML = `<div class="alca"></div><h3 style="margin-top:0">Ponto ${esc(a.nome)}</h3>
+    <p class="mini"><b>hoje</b>: onde o ponto está no app · <b>novo</b>: posição sugerida (mediana) · 🙋 cada pessoa que esperou ali</p>
+    <div class="det on"><span class="h">${a.m} m</span><div>distância entre o ponto de hoje e o sugerido<br><small class="mini">${a.l.length} ${a.l.length === 1 ? 'pessoa mandou' : 'pessoas mandaram'}${a.l.length < 2 ? ' · com uma só, confira bem antes de mover' : ''}</small></div></div>
+    <div class="botoes"><button class="btn vermelho" data-acao="sug-usar">✅ Mover o ponto para cá e publicar</button></div>
+    <p class="mini">Muda o ponto para todos os ônibus que passam nele.</p>
+    <div class="botoes"><button class="btn claro" data-acao="sug-voltar">Voltar</button><button class="btn claro" data-acao="sug-apagar">Recusar e apagar</button></div>`;
+}
+function voltarDaSugestao() { S.admSug = null; S.admAba = 'sugestoes'; abrirAdmin('sugestoes'); }
+async function usarSugestao() {
+  const a = analisarSugestao(S.admSug); if (!a) return;
+  const limpoAntes = rascunhoSemEdicoes();
+  rascunho().pontos[a.nome] = { ...a.atual, lat: Math.round(a.sug.lat * 1e6) / 1e6, lng: Math.round(a.sug.lng * 1e6) / 1e6 };
+  try { await Promise.all(a.l.map((e) => Sinal.apagarEspera(e.id))); S.esperas = S.esperas.filter((e) => e.ponto !== a.nome); } catch { /* fica na lista; dá para apagar depois */ }
+  voltarDaSugestao();
+  if (limpoAntes) await publicarRotas();
+  else toast('Ponto movido no rascunho junto com outras edições suas. Confira e toque em Publicar.');
+}
+async function apagarSugestoesDe(nome) {
+  const l = Array.isArray(S.esperas) ? S.esperas.filter((e) => e.ponto === nome) : [];
+  try { await Promise.all(l.map((e) => Sinal.apagarEspera(e.id))); S.esperas = null; voltarDaSugestao(); toast(`${l.length} sugestão(ões) apagada(s).`); }
   catch { toast('Não consegui apagar. Confira a internet.'); }
 }
 
@@ -1655,6 +1760,64 @@ async function procurarAtualizacao(manual = false) {
   if (S.versaoNova && !manual) avisarVersaoNova(S.versaoNova);
 }
 
+// ---------------------------------------------------------------- Notificação com o app fechado (push)
+// Android: Firebase Cloud Messaging. Só liga se o app foi montado com o google-services.json (sem ele o app fecharia).
+// iPhone (web): Web Push, só no app adicionado à Tela de Início e com a chave pública em push-config.js.
+// Quem manda o aviso de versão nova é o GitHub, ao publicar (scripts/enviar-push.mjs).
+const PUSH_ANDROID = typeof __PUSH_ANDROID__ !== 'undefined' && __PUSH_ANDROID__;
+const pushWebPossivel = () => !NATIVO && !!VAPID_PUBLICA && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+async function prepararPush() {
+  if (!Sinal.ATIVO || !S.acesso) return;
+  if (NATIVO) {
+    if (!PUSH_ANDROID) return;
+    try {
+      const { PushNotifications } = await import('@capacitor/push-notifications');
+      if (!S.pushOuvindo) {
+        S.pushOuvindo = true;
+        await PushNotifications.createChannel({ id: 'novidades', name: 'Versões novas do app', description: 'Avisa quando sai uma atualização do Rotas Mr', importance: 4, visibility: 1 }).catch(() => {});
+        PushNotifications.addListener('registration', (t) => { S.pushOk = true; Sinal.salvarPush(t.value, 'android').catch((e) => anotar('push salvar: ' + (e.code || e.message))); });
+        PushNotifications.addListener('registrationError', (e) => anotar('push: ' + JSON.stringify(e)));
+        PushNotifications.addListener('pushNotificationReceived', (n) => tratarPush(n.data || {}, false));
+        PushNotifications.addListener('pushNotificationActionPerformed', (a) => tratarPush((a.notification && a.notification.data) || {}, true));
+      }
+      let p = await PushNotifications.checkPermissions();
+      if (p.receive === 'prompt' || p.receive === 'prompt-with-rationale') p = await PushNotifications.requestPermissions();
+      if (p.receive === 'granted') await PushNotifications.register();
+    } catch (e) { anotar('push: ' + ((e && e.message) || e)); }
+    return;
+  }
+  if (pushWebPossivel() && Notification.permission === 'granted') registrarPushWeb().catch((e) => anotar('push web: ' + ((e && e.message) || e)));
+}
+async function registrarPushWeb() {
+  const reg = S.swReg || (await navigator.serviceWorker.ready);
+  const t = await Sinal.tokenWeb(VAPID_PUBLICA, reg);
+  if (t) { await Sinal.salvarPush(t, 'web'); S.pushOk = true; }
+  return !!t;
+}
+async function ligarPushWeb() {
+  try {
+    const r = await Notification.requestPermission();
+    if (r !== 'granted') { toast('Sem permissão de notificação. Libere nos ajustes do iPhone para o Rotas Mr.'); return; }
+    toast((await registrarPushWeb()) ? 'Pronto! Você recebe avisos mesmo com o app fechado.' : 'Este aparelho não aceita notificação na versão web.');
+  } catch { toast('Não consegui ligar agora. Confira a internet.'); }
+  if (ajustesAbertos()) abrirAjustes();
+}
+async function tratarPush(data, tocou) {
+  if (data.tipo !== 'versao') return;
+  if (tocou) await pref.set('versaoAdiada', null); // tocou na notificação: quer atualizar agora
+  if (NATIVO) { await pref.set('ultimaChecagem', 0); procurarAtualizacao(false); }
+}
+function blocoPushAjustes() {
+  if (!Sinal.ATIVO) return '';
+  if (NATIVO) return PUSH_ANDROID ? `<p class="mini">🔔 Avisos com o app fechado: ${S.pushOk ? 'ligados' : 'esperando permissão de notificação'}.</p>` : '';
+  if (!VAPID_PUBLICA) return '';
+  if (ehIphone() && !pushWebPossivel()) return '<p class="mini">🔔 Para receber avisos com o app fechado, primeiro adicione o Rotas Mr à Tela de Início (iOS 16.4 ou mais novo).</p>';
+  if (!pushWebPossivel()) return '';
+  return Notification.permission === 'granted'
+    ? '<p class="mini">🔔 Avisos com o app fechado: ligados.</p>'
+    : '<button class="btn claro" data-acao="push-web">🔔 Receber avisos com o app fechado</button>';
+}
+
 // ---------------------------------------------------------------- Aviso (janela) de versão nova
 // Android: abre quando o app encontra uma versão nova no GitHub (ao abrir ou voltar para o app).
 // iPhone (web): abre quando o app novo terminou de baixar; "Atualizar agora" recarrega a tela.
@@ -1681,6 +1844,7 @@ function prepararAtualizacaoWeb() {
   if (NATIVO || !('serviceWorker' in navigator) || location.protocol !== 'https:') return;
   const jaTinha = !!navigator.serviceWorker.controller; // na primeira instalação não há "versão nova"
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (jaTinha && !S.recarregando) avisarVersaoNova('web'); });
+  navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.push) tratarPush(e.data.push, true); });
   navigator.serviceWorker.register('sw.js').then((r) => { S.swReg = r; }).catch(() => {});
 }
 function blocoAtualizacao(curto) {
@@ -1801,8 +1965,9 @@ const NOVIDADES = {
   id: '2026-12-visual-novo',
   itens: [
     ['🎨', 'Visual novo', 'Cores novas (marinho e turquesa) e ícone próprio do Rotas Mr.'],
-    ['🗺️', 'Caminho no Google Maps', 'No mapa, o botão em destaque abre a rota do ônibus pelas ruas no app do Google.'],
-    ['🔔', 'Aviso de versão nova', 'Quando sair uma atualização, o app avisa ao abrir e já leva para baixar.'],
+    ['🙋', 'Estou aguardando no ponto', 'No mapa, mande onde você espera. Se o ponto do app estiver fora do lugar, o administrador corrige.'],
+    ['🗺️', 'Caminho real no mapa', 'A linha do ônibus agora é o caminho de verdade, gravado por quem toca em "Estou no ônibus". Até lá, o botão abre a rota no Google Maps.'],
+    ['🔔', 'Aviso de versão nova', 'Quando sair atualização, o app avisa (e, com notificação ligada, mesmo fechado).'],
   ],
 };
 async function verNovidades() {
@@ -1960,6 +2125,7 @@ const msgPortao = (t) => { const m = $('portao-msg'); if (m) m.textContent = t; 
 async function liberar(admin) {
   S.acesso = true; S.admin = !!admin;
   await pref.set('acesso', true);
+  prepararPush();
   esconderPortao();
   toast(admin ? 'Modo administrador: os códigos ficam em Ajustes.' : 'Pronto! Bem-vindo ao Rotas Mr.');
   reouvir(); reouvirVivo(); reouvirChat();
@@ -2161,6 +2327,7 @@ function abrirAjustes() {
     ${NATIVO ? `<p class="mini">Você está na versão ${esc(S.versaoApp || '?')}.</p>
     <button class="btn claro" data-acao="procurar-atualizacao">🔄 Procurar atualização</button>
     ${blocoAtualizacao(false)}` : '<p class="mini">Na versão de iPhone o app se atualiza sozinho quando você abre com internet.</p>'}
+    ${blocoPushAjustes()}
     <div class="autor">Criado por <b>Andrey Erick</b></div>
     <p class="mini">Mapa: OpenFreeMap · © OpenMapTiles · dados © colaboradores do OpenStreetMap.</p>
   </div>`;
@@ -2264,7 +2431,7 @@ async function aoClicar(ev) {
     $('folgas-txt').innerHTML = textoFolgasEdit();
     return;
   }
-  if (b.dataset.aba) { if (S.admTraj) { limparTrajetosMapa(); S.admTraj = null; } if (S.escolhendo) { S.escolhendo = false; S.escolhaModo = null; S.escolhendoChave = null; document.body.classList.remove('escolhendo'); soltarMapa(); } irPara(b.dataset.aba); return; }
+  if (b.dataset.aba) { S.admSug = null; if (S.admTraj) { limparTrajetosMapa(); S.admTraj = null; } if (S.escolhendo) { S.escolhendo = false; S.escolhaModo = null; S.escolhendoChave = null; document.body.classList.remove('escolhendo'); soltarMapa(); } irPara(b.dataset.aba); return; }
   if (b.dataset.sentido) {
     S.sentido = b.dataset.sentido; S.sel = null;
     S.origem = origemPadrao();
@@ -2344,7 +2511,7 @@ async function aoClicar(ev) {
     case 'novidades-acess': await pref.set('novidadesVistas', NOVIDADES.id); abrirAjustes(); setTimeout(() => { const e = $('su-ativo'); if (e) e.scrollIntoView({ block: 'center' }); }, 100); break;
     case 'tour-surdo': await mudarSurdo('ativo', true); fecharAjustes(); proximoPasso(); break;
     case 'instalar-fechar': S.instalarFechado = true; await pref.set('instalarFechado', true); renderResultado(); break;
-    case 'adm-abrir': S.rasc = null; S.trajs = null; abrirAdmin('onibus'); break;
+    case 'adm-abrir': S.rasc = null; S.trajs = null; S.esperas = null; abrirAdmin('onibus'); break;
     case 'adm-fechar': if (mudancas()) toast('O rascunho fica guardado até você publicar ou descartar.'); fecharAdmin(); break;
     case 'adm-aba': S.admAba = b.dataset.a; S.admBusca = ''; S.admEdit = null; renderAdmin(); break;
     case 'adm-onibus': { const o = dadosRasc().onibus.find((x) => x.id === b.dataset.id); if (o) { const { editado, ponto0, ...c } = o; S.admEdit = JSON.parse(JSON.stringify(c)); renderAdmin(); $('adm-corpo').scrollTop = 0; } break; }
@@ -2367,7 +2534,14 @@ async function aoClicar(ev) {
       break;
     case 'adm-traj': abrirTrajeto(b.dataset.chave); break;
     case 'adm-trajs-recarregar': S.trajs = null; renderAdmin(); break;
-    case 'traj-usar': usarTrajeto(); break;
+    case 'traj-usar': await usarTrajeto(); break;
+    case 'aguardando': await enviarAguardando(); break;
+    case 'push-web': await ligarPushWeb(); break;
+    case 'adm-sug': abrirSugestao(b.dataset.ponto); break;
+    case 'sug-usar': await usarSugestao(); break;
+    case 'sug-apagar': await apagarSugestoesDe(S.admSug); break;
+    case 'sug-voltar': voltarDaSugestao(); break;
+    case 'adm-sugs-recarregar': S.esperas = null; renderAdmin(); break;
     case 'traj-voltar': voltarDoTrajeto(); break;
     case 'traj-apagar': await apagarTrajetosDe(S.admTraj); break;
     case 'chat-abrir': { const s4 = itemSelecionado(); if (s4) abrirChat(chaveOnibus(s4.o)); break; }
@@ -2462,6 +2636,7 @@ function ligarEventos() {
       else if (!$('chat').hidden) fecharChat();
       else if (!$('admin').hidden) { if (S.admEdit) { S.admEdit = null; renderAdmin(); } else fecharAdmin(); }
       else if (S.admTraj) voltarDoTrajeto();
+      else if (S.admSug) voltarDaSugestao();
       else if (!$('tour').hidden) { if (S.tour && !PASSOS[S.tour.i].aviso) fimTutorial(); }
       else if (!$('ajustes').hidden) fecharAjustes();
       else if (S.escolhendo) sairEscolha();
@@ -2546,6 +2721,7 @@ async function iniciar() {
       if (!S.acesso) return;
       conferirAcesso(); reouvir(); reouvirVivo(); reouvirChat(); enviarPendentes();
       Sinal.limparChatsVencidos().catch(() => {});
+      prepararPush();
       buscarPatch(); enviarTrajetosPendentes();
       if (S.compSalvo && S.fixo && S.fixo.embarcado && S.compSalvo.chave === S.fixo.chave && Date.now() - S.compSalvo.desde < 2 * 3600000) iniciarCompartilhar(true); if (S.vou.length) Sinal.salvarVou(S.vou).catch(() => {});
     }).catch(() => { S.sinalErro = true; });

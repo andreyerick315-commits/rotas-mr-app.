@@ -72,3 +72,13 @@ jobs:
             --title "Rotas Mr 1.0.${{ github.run_number }}" \
             --notes "Baixe o RotasMr.apk no celular Android e toque para instalar." \
             --latest
+
+      # Notificação com o app fechado para todos os aparelhos. Precisa do segredo FCM_CHAVE (docs/FIREBASE.md, passo 8).
+      - name: Avisar os celulares (notificação)
+        if: github.ref == 'refs/heads/main'
+        env:
+          FCM_CHAVE: ${{ secrets.FCM_CHAVE }}
+        run: |
+          if [ -z "$FCM_CHAVE" ]; then echo "Segredo FCM_CHAVE não configurado: sem notificação desta vez."; exit 0; fi
+          npm install --no-save firebase-admin@14.7.0
+          node scripts/enviar-push.mjs "1.0.${{ github.run_number }}"

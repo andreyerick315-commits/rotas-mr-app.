@@ -403,3 +403,9 @@ body.escolhendo #aba-mapa .folha { max-height: 50%; }
 /* aviso de versão nova */
 .versao-nova { text-align: center; }
 .versao-nova .logo { width: 72px; height: 72px; margin: 6px auto 4px; display: block; }
+
+/* trajetos do administrador: pontos numerados e onde o colega embarcou */
+.pt-num { min-width: 22px; height: 22px; border-radius: 11px; background: #fff; border: 3px solid var(--marinho); color: var(--marinho); font-size: 11px; font-weight: 900; display: grid; place-items: center; padding: 0 4px; box-shadow: 0 1px 4px #0004; }
+.pt-num.brf { background: var(--marinho); color: #fff; border-color: var(--turq-claro); }
+.pt-emb { font-size: 20px; filter: drop-shadow(0 1px 2px #0006); }
+.pt-num.novo { background: var(--turq-claro); border-color: var(--marinho); }

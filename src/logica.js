@@ -447,8 +447,41 @@ export function distanciaMedia(a, b) {
 export function trilhaRepresentativa(trilhas, limKm = 0.1) {
   let melhor = null;
   trilhas.forEach((t, i) => {
-    const concordam = trilhas.filter((u, j) => j === i || distanciaMedia(t, u) <= limKm).length;
+    // concorda se, no trecho em comum, as duas passam pelo mesmo lugar (quem embarcou no meio só cobre parte da rota)
+    const concordam = trilhas.filter((u, j) => j === i || Math.min(distanciaMedia(t, u), distanciaMedia(u, t)) <= limKm).length;
     if (!melhor || concordam > melhor.concordam || (concordam === melhor.concordam && t.length > trilhas[melhor.i].length)) melhor = { i, concordam };
   });
   return melhor ? { melhor: trilhas[melhor.i], i: melhor.i, concordam: melhor.concordam } : null;
+}
+
+// Junta um caminho novo (de onde a pessoa embarcou até o fim) com o caminho já aprovado:
+// o começo vem do antigo (até o ponto mais perto de onde o novo começa) e o fim do antigo é mantido
+// se o novo parar antes. Sem caminho antigo, ou se o novo não encosta nele (mais de limKm), fica só o novo.
+export function juntarCaminhos(antigo, novo, limKm = 0.3) {
+  if (!novo || novo.length < 2) return (antigo || []).slice();
+  if (!antigo || antigo.length < 2) return novo.slice();
+  const maisPerto = (p) => { let m = { i: -1, d: Infinity }; antigo.forEach((q, i) => { const d = km(p, q); if (d < m.d) m = { i, d }; }); return m; };
+  const ini = maisPerto(novo[0]);
+  const fim = maisPerto(novo[novo.length - 1]);
+  let out = novo.slice();
+  if (ini.d <= limKm && ini.i > 0) out = antigo.slice(0, ini.i).concat(out);
+  if (fim.d <= limKm && fim.i < antigo.length - 1 && fim.i >= ini.i) out = out.concat(antigo.slice(fim.i + 1));
+  return out.map((p, k) => ({ lat: p.lat, lng: p.lng, t: k * 1000 }));
+}
+
+// "Estou aguardando no ponto": o ponto mais perto de onde a pessoa está, se estiver a até limKm.
+export function pontoParaEspera(pontos, lugar, limKm = 0.1) {
+  let m = null;
+  for (const [nome, p] of Object.entries(pontos || {})) {
+    if (!p) continue;
+    const d = km(lugar, p);
+    if (d <= limKm && (!m || d < m.km)) m = { nome, km: d };
+  }
+  return m;
+}
+// Posição sugerida para o ponto: mediana das esperas (resiste a uma ou outra leitura ruim do GPS).
+export function posicaoSugerida(esperas) {
+  if (!esperas.length) return null;
+  const med = (v) => { const a = v.slice().sort((x, y) => x - y); const k = Math.floor(a.length / 2); return a.length % 2 ? a[k] : (a[k - 1] + a[k]) / 2; };
+  return { lat: med(esperas.map((e) => e.lat)), lng: med(esperas.map((e) => e.lng)) };
 }

@@ -40,6 +40,23 @@ Cada sinal tem o campo `expira` (2 dias depois). No Firestore, **TTL → Criar p
 grupo de coleções `sinais`, campo `expira`. Se o Firebase pedir para ativar faturamento, pule este passo:
 sem ele os sinais só ficam guardados (é pouco espaço) e o app continua mostrando apenas os de hoje.
 
+## 7. Notificação com o app fechado (push) — aviso de versão nova
+O Firebase Cloud Messaging é gratuito (plano Spark). O GitHub manda o aviso sozinho quando publica uma versão.
+
+1. **Android:** Configurações do projeto → **Adicionar app → Android**, pacote `io.github.andreyerick315.rotasmr`.
+   Baixe o `google-services.json` e coloque em `android/app/google-services.json` (não é senha; pode ir para o GitHub).
+   Sem esse arquivo o push fica desligado no Android (o resto do app funciona normal).
+2. **iPhone (versão web):** Configurações do projeto → **Cloud Messaging → Certificados push da Web → Gerar par de chaves**.
+   Cole a **chave pública** em `src/push-config.js`. No iPhone só funciona com o app adicionado à Tela de Início
+   (iOS 16.4 ou mais novo) e depois que a pessoa toca em Ajustes → **Receber avisos com o app fechado**.
+3. **Republique as regras** (passo 3): elas têm as coleções novas `push` e `esperas`.
+
+## 8. Segredo FCM_CHAVE no GitHub (quem manda o aviso)
+Configurações do projeto → **Contas de serviço → Gerar nova chave privada** (baixa um .json).
+No GitHub: repositório → **Settings → Secrets and variables → Actions → New repository secret**,
+nome `FCM_CHAVE`, valor = todo o conteúdo do .json. **Essa chave é senha:** não mande por chat nem coloque no código.
+Sem o segredo, a versão é publicada normalmente, só sem a notificação.
+
 ## Se aparecer "Não consegui falar com o servidor dos sinais"
 - Confira se o login **Anônimo** está ativado (passo 2) e se as regras foram publicadas (passo 3).
 - Se o Firestore pedir um **índice** (`sinais`: `dia` + `chave`), o erro traz um link que cria o índice com um toque.

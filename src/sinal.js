@@ -21,7 +21,7 @@ async function carregar() {
   // initializeAuth (e não getAuth): dentro do app Android o getAuth fica esperando um popup que não existe.
   const a = auth.initializeAuth(app, { persistence: [auth.indexedDBLocalPersistence, auth.browserLocalPersistence] });
   const db = fs.initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
-  fb = { a, db, auth, fs };
+  fb = { app, a, db, auth, fs };
   if (!a.currentUser) await auth.signInAnonymously(a);
   return a.currentUser.uid;
 }
@@ -343,4 +343,42 @@ export async function listarTrajetos() {
 export async function apagarTrajeto(id) {
   await iniciar(); const { doc, deleteDoc } = fb.fs;
   await comTempo(deleteDoc(doc(fb.db, 'trajetos', id)));
+}
+
+// ---------------------------------------------------------------- "Estou aguardando no ponto"
+// Quem está esperando manda onde está; vira sugestão de posição para o ponto mais perto (até 100 m).
+// Um documento por aparelho e ponto (mandar de novo troca a posição). Só o administrador lê e apaga.
+const idEspera = (uid, ponto) => { let h = 7; for (const ch of String(ponto)) h = (h * 31 + ch.charCodeAt(0)) | 0; return `${uid}_${Math.abs(h).toString(36)}`; };
+export async function enviarEspera({ ponto, lat, lng, prec, dist }) {
+  const uid = await iniciar(); if (!uid) throw new Error('sem firebase');
+  const { doc, setDoc, serverTimestamp } = fb.fs;
+  await comTempo(setDoc(doc(fb.db, 'esperas', idEspera(uid, ponto)), {
+    uid, ponto: String(ponto).slice(0, 60), lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6,
+    prec: Math.round(prec), dist: Math.round(dist), quando: serverTimestamp(),
+  }));
+}
+export async function listarEsperas() {
+  if (!(await iniciar())) return [];
+  const { collection, query, orderBy, limit, getDocs } = fb.fs;
+  const r = await getDocs(query(collection(fb.db, 'esperas'), orderBy('quando', 'desc'), limit(300)));
+  return r.docs.map((d) => { const x = d.data(); return { id: d.id, ponto: x.ponto, lat: x.lat, lng: x.lng, prec: x.prec, dist: x.dist, quando: x.quando ? x.quando.toDate() : null }; });
+}
+export async function apagarEspera(id) {
+  await iniciar(); const { doc, deleteDoc } = fb.fs;
+  await comTempo(deleteDoc(doc(fb.db, 'esperas', id)));
+}
+
+// ---------------------------------------------------------------- notificação com o app fechado (push)
+// Um documento por aparelho com o "endereço" de notificação dele. Só o GitHub (conta de serviço) lê, para mandar o aviso.
+export async function salvarPush(token, plataforma) {
+  const uid = await iniciar(); if (!uid || !token) return;
+  const { doc, setDoc, serverTimestamp } = fb.fs;
+  await comTempo(setDoc(doc(fb.db, 'push', uid), { token: String(token).slice(0, 4000), plataforma, atualizado: serverTimestamp() }));
+}
+// Versão web: pede ao Firebase o endereço de notificação deste navegador (usa o service worker do app).
+export async function tokenWeb(vapidKey, serviceWorkerRegistration) {
+  if (!(await iniciar())) return null;
+  const m = await import('firebase/messaging');
+  if (!(await m.isSupported())) return null;
+  return m.getToken(m.getMessaging(fb.app), { vapidKey, serviceWorkerRegistration });
 }

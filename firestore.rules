@@ -165,5 +165,33 @@ service cloud.firestore {
         && math.abs(d().minuto - ((request.time.hours() * 60 + request.time.minutes() + 1260) % 1440)) <= 2;
       allow delete: if logado() && resource.data.uid == request.auth.uid;
     }
+
+    // "Estou aguardando no ponto": onde a pessoa espera (sugestão de posição do ponto, até 100 m).
+    // Um por aparelho e ponto (id começa com o ID do aparelho). Só o administrador lê e apaga.
+    match /esperas/{id} {
+      allow create, update: if temAcesso()
+        && id.matches(request.auth.uid + '_.*')
+        && d().keys().hasOnly(['uid', 'ponto', 'lat', 'lng', 'prec', 'dist', 'quando'])
+        && d().uid == request.auth.uid
+        && d().ponto is string && d().ponto.size() <= 60
+        && d().lat is number && d().lat > -9.5 && d().lat < -7.0
+        && d().lng is number && d().lng > -36.5 && d().lng < -34.5
+        && d().prec is int && d().prec >= 0 && d().prec <= 100
+        && d().dist is int && d().dist >= 0 && d().dist <= 100
+        && d().quando == request.time;
+      allow read, delete: if ehAdmin();
+    }
+
+    // Notificação com o app fechado: o "endereço" de notificação de cada aparelho.
+    // Ninguém lê pelo app; o GitHub lê com a conta de serviço (que não passa por estas regras) para mandar o aviso.
+    match /push/{uid} {
+      allow create, update: if temAcesso() && request.auth.uid == uid
+        && d().keys().hasOnly(['token', 'plataforma', 'atualizado'])
+        && d().token is string && d().token.size() <= 4000
+        && d().plataforma in ['android', 'web']
+        && d().atualizado == request.time;
+      allow delete: if logado() && request.auth.uid == uid;
+      allow read: if false;
+    }
   }
 }

@@ -200,3 +200,35 @@ test('trilha representativa ignora a viagem que desviou', () => {
   assert.equal(r.concordam, 2);
   assert.notEqual(r.i, 2);
 });
+
+test('trilha representativa prefere a viagem completa à de quem embarcou no meio', () => {
+  const linha = (de, ate, d = 0) => Array.from({ length: ate - de + 1 }, (_, i) => ({ lat: -8.1 + d, lng: -35.3 + (de + i) * 0.001, t: i * 1000 }));
+  const r = L.trilhaRepresentativa([linha(20, 50), linha(0, 50), linha(0, 50, 0.0002)]);
+  assert.equal(r.melhor.length, 51);
+  assert.equal(r.concordam, 3);
+});
+
+test('juntar caminhos: começo do aprovado + viagem de quem embarcou no meio', () => {
+  const linha = (de, ate, d = 0) => Array.from({ length: ate - de + 1 }, (_, i) => ({ lat: -8.1 + d, lng: -35.3 + (de + i) * 0.001, t: i * 1000 }));
+  const antigo = linha(0, 50);
+  const novo = linha(20, 50, 0.0003); // embarcou no ponto 20, desvio pequeno
+  const j = L.juntarCaminhos(antigo, novo);
+  assert.equal(j.length, 20 + 31);
+  assert.ok(Math.abs(j[0].lng - antigo[0].lng) < 1e-9);
+  assert.ok(Math.abs(j[25].lat - novo[5].lat) < 1e-9);
+  assert.deepEqual(L.juntarCaminhos(null, novo).length, novo.length);
+  const longe = linha(0, 10, 0.05); // não encosta no antigo: fica só o novo
+  assert.equal(L.juntarCaminhos(antigo, longe).length, longe.length);
+  const curto = linha(10, 30, 0.0001); // parou antes do fim: mantém o fim do antigo
+  assert.equal(L.juntarCaminhos(antigo, curto).length, 10 + 21 + 20);
+});
+
+test('estou aguardando: ponto mais perto até 100 m e posição sugerida pela mediana', () => {
+  const pontos = { A: { lat: -8.1, lng: -35.3 }, B: { lat: -8.1, lng: -35.2995 }, C: null };
+  const lugar = { lat: -8.1, lng: -35.29965 }; // ~38 m do B, ~70 m do A
+  assert.equal(L.pontoParaEspera(pontos, lugar).nome, 'B');
+  assert.equal(L.pontoParaEspera(pontos, { lat: -8.11, lng: -35.3 }), null); // ~1,1 km: longe
+  const p = L.posicaoSugerida([{ lat: 1, lng: 10 }, { lat: 2, lng: 20 }, { lat: 9, lng: 90 }]);
+  assert.deepEqual(p, { lat: 2, lng: 20 });
+  assert.equal(L.posicaoSugerida([]), null);
+});

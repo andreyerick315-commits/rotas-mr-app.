@@ -15,6 +15,8 @@ await build({
   outdir: 'www',
   chunkNames: 'pedacos/[name]-[hash]',
   logLevel: 'warning',
+  // push no Android só se o app tiver o google-services.json (sem ele o Firebase não existe e o app fecharia)
+  define: { __PUSH_ANDROID__: JSON.stringify(fs.existsSync('android/app/google-services.json')) },
 });
 
 for (const f of ['index.html', 'estilo.css']) fs.copyFileSync(`src/${f}`, `www/${f}`);
@@ -45,6 +47,20 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || u.origin !== location.origin) return; // mapa, Firebase e GitHub vão direto
   if (u.pathname.endsWith('dados.json')) { e.respondWith(fetch(e.request).then((r) => { const c = r.clone(); caches.open(CACHE).then((k) => k.put(e.request, c)); return r; }).catch(() => caches.match(e.request))); return; }
   e.respondWith(caches.match(e.request, { ignoreSearch: true }).then((r) => r || fetch(e.request)));
+});
+// Notificação com o app fechado (Web Push pelo Firebase). O iPhone exige mostrar uma notificação a cada push.
+self.addEventListener('push', (e) => {
+  let j = {}; try { j = e.data ? e.data.json() : {}; } catch (_) { j = { notification: { body: e.data ? e.data.text() : '' } }; }
+  const n = j.notification || {}; const d = j.data || {};
+  e.waitUntil(self.registration.showNotification(n.title || d.titulo || 'Rotas Mr', { body: n.body || d.texto || '', icon: 'img/icone-192.png', badge: 'img/icone-192.png', tag: d.tipo || 'rotasmr', data: d }));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const d = e.notification.data || {};
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((l) => {
+    for (const c of l) { c.postMessage({ push: d }); if ('focus' in c) return c.focus(); }
+    return self.clients.openWindow('./');
+  }));
 });
 `);
 console.log('www pronto');

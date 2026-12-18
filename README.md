@@ -22,6 +22,9 @@ App Android (não oficial) para consultar os ônibus da MR Transportes até a MB
 - **Minha casa no mapa:** além de usar a localização atual.
 - **Acessibilidade (pessoa surda):** aviso sem som com vibração forte, tela cheia piscando (Android: até com o celular bloqueado) e contagem regressiva. Ajustes → Acessibilidade.
 - **O que há de novo:** depois de atualizar, o app mostra uma vez as novidades.
+- **Estou aguardando no ponto:** quem espera manda a localização; se estiver a até 100 m do ponto mais perto, vira sugestão. O administrador confere no mapa (Editar rotas → Esperas) e move o ponto para todos.
+- **Mapa sem linha reta:** a linha do ônibus só aparece com o caminho real aprovado (Editar rotas → Trajetos → Aprovar e publicar); quem embarcou no meio completa o caminho a partir do ponto em que entrou.
+- **Aviso de versão nova:** janela ao abrir o app e notificação com o app fechado (precisa configurar: [docs/FIREBASE.md](docs/FIREBASE.md), passos 7 e 8).
 - **Tutorial:** na primeira vez o app mostra o aviso de responsabilidade e ensina cada função (Ajustes → Ver o tutorial de novo).
 
 As rotas, os pontos e os horários são os informados pela MR Transportes; a hora em cada ponto é estimada.
