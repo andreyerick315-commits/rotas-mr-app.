@@ -26,7 +26,7 @@ fs.copyFileSync('data/rotas.json', 'www/dados.json');
 // ---- versão web (iPhone): manifesto + service worker que guarda o app para abrir sem internet
 fs.writeFileSync('www/manifest.webmanifest', JSON.stringify({
   name: 'Rotas Mr', short_name: 'Rotas Mr', lang: 'pt-BR', start_url: './', scope: './', display: 'standalone',
-  background_color: '#E8581C', theme_color: '#E8581C',
+  background_color: '#000247', theme_color: '#000247',
   icons: [{ src: 'img/icone-192.png', sizes: '192x192', type: 'image/png' }, { src: 'img/icone-512.png', sizes: '512x512', type: 'image/png' }],
 }, null, 2));
 const arquivos = [];

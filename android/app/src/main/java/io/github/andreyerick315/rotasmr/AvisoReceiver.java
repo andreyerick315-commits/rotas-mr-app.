@@ -52,7 +52,7 @@ public class AvisoReceiver extends BroadcastReceiver {
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setVibrate(VIBRA)
-            .setColor(0xFFC8102E)
+            .setColor(0xFF1FA2AE)
             .setContentIntent(pi)
             .setFullScreenIntent(pi, true)
             .setAutoCancel(true);

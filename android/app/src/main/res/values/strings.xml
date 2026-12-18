@@ -7,5 +7,5 @@
     <!-- "Estou no ônibus": aviso fixo enquanto compartilha a localização (@capacitor-community/background-geolocation) -->
     <string name="capacitor_background_geolocation_notification_channel_name">Compartilhando o ônibus</string>
     <string name="capacitor_background_geolocation_notification_icon">drawable/ic_stat_onibus</string>
-    <string name="capacitor_background_geolocation_notification_color">#1E88E5</string>
+    <string name="capacitor_background_geolocation_notification_color">#1FA2AE</string>
 </resources>

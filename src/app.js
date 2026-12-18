@@ -323,7 +323,7 @@ async function estiloMapa() {
     return await r.json();
   } catch {
     S.mapaOnline = false;
-    return { version: 8, sources: {}, layers: [{ id: 'fundo', type: 'background', paint: { 'background-color': '#EFE7DE' } }] };
+    return { version: 8, sources: {}, layers: [{ id: 'fundo', type: 'background', paint: { 'background-color': '#E6ECF5' } }] };
   }
 }
 async function garantirMapa() {
@@ -354,8 +354,8 @@ function desenharTodas(mostrar) {
     const pontos = Object.entries(S.dadosBase.pontos).map(([nome, p]) => ({ type: 'Feature', properties: { nome }, geometry: { type: 'Point', coordinates: [p.lng, p.lat] } }));
     m.addSource('todas', { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: linhas } } });
     m.addSource('todos-pontos', { type: 'geojson', data: { type: 'FeatureCollection', features: pontos } });
-    m.addLayer({ id: 'todas-linha', type: 'line', source: 'todas', paint: { 'line-color': '#C8102E', 'line-width': 3, 'line-opacity': 0.45 }, layout: { 'line-join': 'round', 'line-cap': 'round' } });
-    m.addLayer({ id: 'todos-pontos', type: 'circle', source: 'todos-pontos', paint: { 'circle-radius': 5, 'circle-color': '#fff', 'circle-stroke-color': '#C8102E', 'circle-stroke-width': 2.5 } });
+    m.addLayer({ id: 'todas-linha', type: 'line', source: 'todas', paint: { 'line-color': '#1FA2AE', 'line-width': 3, 'line-opacity': 0.5 }, layout: { 'line-join': 'round', 'line-cap': 'round' } });
+    m.addLayer({ id: 'todos-pontos', type: 'circle', source: 'todos-pontos', paint: { 'circle-radius': 5, 'circle-color': '#fff', 'circle-stroke-color': '#020466', 'circle-stroke-width': 2.5 } });
   }
   for (const id of ['todas-linha', 'todos-pontos']) m.setLayoutProperty(id, 'visibility', mostrar ? 'visible' : 'none');
   for (const id of ['rota-borda', 'rota-linha']) if (m.getLayer(id)) m.setLayoutProperty(id, 'visibility', mostrar ? 'none' : 'visible');
@@ -374,7 +374,7 @@ function desenharRota() {
   else {
     m.addSource('rota', { type: 'geojson', data: geo });
     m.addLayer({ id: 'rota-borda', type: 'line', source: 'rota', paint: { 'line-color': '#FFFFFF', 'line-width': 9, 'line-opacity': 0.9 }, layout: { 'line-join': 'round', 'line-cap': 'round' } });
-    m.addLayer({ id: 'rota-linha', type: 'line', source: 'rota', paint: { 'line-color': '#C8102E', 'line-width': 5 }, layout: { 'line-join': 'round', 'line-cap': 'round' } });
+    m.addLayer({ id: 'rota-linha', type: 'line', source: 'rota', paint: { 'line-color': '#1FA2AE', 'line-width': 5 }, layout: { 'line-join': 'round', 'line-cap': 'round' } });
   }
   const b = new maplibregl.LngLatBounds();
   if (sel) {
@@ -433,8 +433,8 @@ function renderMapa() {
     f.innerHTML = `<div class="alca"></div>
       <div class="grande"><div><small>${tit}</small><b class="hora">${hora}</b><div class="sub">${sub}</div></div>${cont}</div>
       <div class="botoes">
+        <button class="btn google" data-acao="rota-google">${icone('rota')}<span>Ver o caminho no Google Maps<small>rota pelas ruas, no app do Google</small></span></button>
         ${vIda && parada ? `<button class="btn claro" data-acao="ape">${icone('ape')}Ir a pé até o ponto</button>` : ''}
-        <button class="btn ouro" data-acao="rota-google">${icone('rota')}Rota no Google Maps</button>
       </div>
       ${linhaVivo(sel.o, sel.parada)}
       ${blocoPonto(sel, lugar)}
@@ -442,7 +442,7 @@ function renderMapa() {
       ${blocoReal(sel)}
       ${Sinal.ATIVO ? `<button class="link" data-acao="er-onibus">⚠️ Reportar erro neste ônibus</button>` : ''}
       ${outros.length ? `<h3>Outros horários</h3>${outros.map((it) => `<button class="linha-hor" data-acao="trocar" data-i="${S.resultado.itens.indexOf(it)}"><span>${it.o.sentido === 'Ida' ? `Passa <b>~${it.parada && it.parada.min != null ? L.hhmm(it.parada.min) : it.o.saida}</b> no ${esc(it.parada ? it.parada.nome : 'seu ponto')}` : `Sai <b>${it.o.saida}</b> · desce no ${esc(it.parada ? it.parada.nome : 'porta a porta')}`}</span><small>${it.o.sentido === 'Ida' ? `chega ${it.o.chegada}` : it.o.chegada ? `fim ${it.o.chegada}` : ''}</small></button>`).join('')}` : ''}
-      <p class="mini">A linha vermelha liga os pontos na ordem da rota; o caminho exato pelas ruas está no Google Maps. Horário no ponto é estimado.</p>`;
+      <p class="mini">A linha turquesa liga os pontos na ordem da rota; o caminho exato pelas ruas abre no Google Maps (botão acima). Horário no ponto é estimado.</p>`;
   }
   renderNotaMapa();
   desenharRota();
@@ -925,7 +925,7 @@ async function agendar(lista) {
   try {
     await LocalNotifications.schedule({
       notifications: lista.map((n) => ({
-        id: n.nid, title: n.title, body: n.body, channelId: canal(), smallIcon: 'ic_stat_onibus', iconColor: '#C8102E',
+        id: n.nid, title: n.title, body: n.body, channelId: canal(), smallIcon: 'ic_stat_onibus', iconColor: '#1FA2AE',
         schedule: { at: new Date(n.quando), allowWhileIdle: true }, extra: { chave: n.chave, parada: n.parada },
       })),
     });
@@ -1035,7 +1035,7 @@ function renderLembretes() {
     const p = proximoDoFavorito(f);
     if (p) ativos.push(`<div class="lem"><div><b>${p.o.sentido === 'Ida' ? `Ônibus das ${p.o.saida}` : `Volta das ${p.o.saida}`} · todo dia</b><small>${esc(f.parada || 'porta a porta')} · próximo ${p.base ? esc(quandoTexto(p.base)) : '—'}</small></div><button class="ic-btn" data-acao="parar-fav" data-chave="${esc(f.chave)}" data-parada="${esc(f.parada || '')}" aria-label="Parar aviso diário">${icone('lixo')}</button></div>`);
   }
-  el.innerHTML = `<div class="hero"><div class="hero-in"><img src="img/logo.png" class="logo" alt="">${hero}</div></div>
+  el.innerHTML = `<div class="hero"><div class="hero-in"><img src="img/marca.png" class="logo" alt="">${hero}</div></div>
     <div class="corpo">${botoes ? `<div class="btns">${botoes}</div>` : ''}${linha}
     <h2>Avisos marcados</h2>${ativos.length ? ativos.join('') : '<p class="mini">Nenhum aviso marcado.</p>'}
     ${S.exato === 'denied' ? '<div class="faixa facultativo">Para o aviso sair na hora certa, permita "Alarmes e lembretes". <button class="link" data-acao="exato">Abrir permissão</button></div>' : ''}
@@ -1652,6 +1652,36 @@ async function procurarAtualizacao(manual = false) {
     if (manual) toast(S.versaoNova ? `Versão ${nova} disponível!` : `Você já está na versão mais nova (${S.versaoApp || nova}).`);
   } catch { if (manual) toast('Não consegui procurar agora. Confira a internet.'); }
   renderResultado(); if (ajustesAbertos()) abrirAjustes();
+  if (S.versaoNova && !manual) avisarVersaoNova(S.versaoNova);
+}
+
+// ---------------------------------------------------------------- Aviso (janela) de versão nova
+// Android: abre quando o app encontra uma versão nova no GitHub (ao abrir ou voltar para o app).
+// iPhone (web): abre quando o app novo terminou de baixar; "Atualizar agora" recarrega a tela.
+// "Depois" adia por 12 h para a mesma versão. Não toca com o app fechado (isso precisaria de notificação push).
+const ADIAR_AVISO = 12 * 3600000;
+async function avisarVersaoNova(versao, tentativa = 0) {
+  if (!versao) return;
+  const adiado = await pref.get('versaoAdiada', null);
+  if (adiado && adiado.v === versao && Date.now() - adiado.quando < ADIAR_AVISO) return;
+  const ocupado = !$('portao').hidden || !$('tour').hidden || !$('alerta').hidden || !$('chat').hidden || !$('admin').hidden || !$('ajustes').hidden;
+  if (ocupado) { if (tentativa < 20) setTimeout(() => avisarVersaoNova(versao, tentativa + 1), 30000); return; }
+  const web = versao === 'web';
+  $('ajustes').innerHTML = `<div class="painel pergunta versao-nova" role="dialog" aria-modal="true" aria-label="Versão nova do Rotas Mr">
+    <img src="img/marca.png" class="logo" alt="">
+    <h2>Versão nova do Rotas Mr</h2>
+    <p class="mini" style="text-align:center">${web ? 'A versão nova já foi baixada. Toque em <b>Atualizar agora</b> para usar.'
+      : `A versão <b>${esc(versao)}</b> está disponível. Você tem a <b>${esc(S.versaoApp || '?')}</b>.`}</p>
+    ${web ? '' : '<p class="mini" style="text-align:center">Depois de baixar, abra o arquivo e toque em <b>Atualizar</b>. Seus favoritos, lembretes e o código de acesso continuam.</p>'}
+    <button class="btn vermelho" data-acao="versao-agora" data-v="${esc(versao)}">${web ? '🔄 Atualizar agora' : '⬇️ Baixar a versão nova'}</button>
+    <button class="btn claro" data-acao="versao-depois" data-v="${esc(versao)}">Depois</button></div>`;
+  $('ajustes').hidden = false;
+}
+function prepararAtualizacaoWeb() {
+  if (NATIVO || !('serviceWorker' in navigator) || location.protocol !== 'https:') return;
+  const jaTinha = !!navigator.serviceWorker.controller; // na primeira instalação não há "versão nova"
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (jaTinha && !S.recarregando) avisarVersaoNova('web'); });
+  navigator.serviceWorker.register('sw.js').then((r) => { S.swReg = r; }).catch(() => {});
 }
 function blocoAtualizacao(curto) {
   if (!S.versaoNova) return '';
@@ -1768,13 +1798,11 @@ async function mudarSurdo(campo, valor) {
 
 // ---------------------------------------------------------------- O que há de novo (mostra 1x depois de atualizar)
 const NOVIDADES = {
-  id: '2026-12-acessibilidade',
+  id: '2026-12-visual-novo',
   itens: [
-    ['🧏', 'Aviso sem som para pessoas surdas', 'Vibração forte, tela cheia piscando e contagem regressiva. Ligue em Ajustes → Acessibilidade.'],
-    ['📲', 'Versão para iPhone', 'Mande o link para os colegas de iPhone: ele vai junto com o código de acesso.'],
-    ['🛠', 'Rotas corrigidas', 'O administrador agora corrige pontos e ônibus, e o mapa pode mostrar o caminho real.'],
-    ['🏠', 'Minha casa no mapa', 'Em Favoritos, marque sua casa arrastando o mapa.'],
-    ['💬', 'Chat do ônibus', 'Para quem marcou "Vou pegar". As mensagens somem quando o ônibus chega.'],
+    ['🎨', 'Visual novo', 'Cores novas (marinho e turquesa) e ícone próprio do Rotas Mr.'],
+    ['🗺️', 'Caminho no Google Maps', 'No mapa, o botão em destaque abre a rota do ônibus pelas ruas no app do Google.'],
+    ['🔔', 'Aviso de versão nova', 'Quando sair uma atualização, o app avisa ao abrir e já leva para baixar.'],
   ],
 };
 async function verNovidades() {
@@ -1784,8 +1812,7 @@ async function verNovidades() {
   $('ajustes').innerHTML = `<div class="painel pergunta" role="dialog" aria-label="O que há de novo">
     <div class="emoji">🎉</div><h2>O que há de novo</h2>
     ${NOVIDADES.itens.map(([e, t, x]) => `<div class="novidade"><span>${e}</span><div><b>${t}</b><small>${x}</small></div></div>`).join('')}
-    <button class="btn vermelho" data-acao="novidades-ok">Entendi</button>
-    <button class="btn claro" data-acao="novidades-acess">🧏 Ligar o aviso sem som</button></div>`;
+    <button class="btn vermelho" data-acao="novidades-ok">Entendi</button></div>`;
   $('ajustes').hidden = false;
 }
 
@@ -1819,7 +1846,7 @@ function mostrarPasso() {
   const p = PASSOS[t.i];
   if (p.aviso) {
     el.innerHTML = `<div class="tour-fundo centro"><div class="tour-aviso" role="dialog" aria-label="Aviso importante">
-      <img src="img/logo.png" alt="" class="logo">
+      <img src="img/marca.png" alt="" class="logo">
       <h2>Bem-vindo ao Rotas Mr</h2><p>Em 1 minuto eu te mostro como usar.</p>
       <div class="aviso-texto"><b>⚠️ Aviso importante</b><br>${textoResponsabilidade()}</div>
       <label class="troca"><input type="checkbox" id="tour-ok" ${t.aceite ? 'checked' : ''}><span>Li e entendi o aviso</span></label>
@@ -1915,7 +1942,7 @@ function mostrarPortao(msg = '') {
   const el = $('portao');
   el.hidden = false;
   el.innerHTML = `<div class="gate" role="dialog" aria-label="Código de acesso">
-    <img src="img/logo.png" class="logo" alt="MR Transportes">
+    <img src="img/marca.png" class="logo" alt="Rotas Mr">
     <h2>Bem-vindo ao Rotas Mr</h2>
     <p>Digite o código de acesso que você recebeu.</p>
     <input id="cod-entrada" class="codigo" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX" inputmode="text">
@@ -2349,6 +2376,10 @@ async function aoClicar(ev) {
     case 'msg-menu': menuMensagem(b.dataset.id); break;
     case 'msg-apagar': case 'msg-denunciar': case 'msg-bloquear': await acaoMensagem(b.dataset.acao, b.dataset.id); break;
     case 'procurar-atualizacao': toast('Procurando…'); await procurarAtualizacao(true); break;
+    case 'versao-agora':
+      if (b.dataset.v === 'web') { S.recarregando = true; location.reload(); break; }
+      fecharAjustes(); abrirLink(LINK_APP); toast('Baixando… depois abra o arquivo e toque em Atualizar.'); break;
+    case 'versao-depois': await pref.set('versaoAdiada', { v: b.dataset.v, quando: Date.now() }); fecharAjustes(); toast('Tudo bem. Lembro de novo mais tarde.'); break;
     case 'baixar-app': abrirLink(LINK_APP); toast('Baixando… depois abra o arquivo e toque em Atualizar.'); break;
     case 'er-onibus': { const s3 = itemSelecionado(); abrirReporte(s3 ? { chave: chaveOnibus(s3.o), texto: `${s3.o.sentido} das ${s3.o.saida}`, ponto: s3.parada ? s3.parada.nome : '' } : null); break; }
     case 'er-enviar': await enviarReporte(); break;
@@ -2458,8 +2489,15 @@ function ligarEventos() {
   }, 30000);
 }
 
+async function conferirVersao(espera = 0) {
+  if (S.swReg) S.swReg.update().catch(() => {});
+  if (!NATIVO) return;
+  if (S.versaoNova) { avisarVersaoNova(S.versaoNova); return; }
+  if (Date.now() - (await pref.get('ultimaChecagem', 0)) > 3600000) setTimeout(() => procurarAtualizacao(false), espera);
+}
 function aoVoltar() {
   verAvisoAberto();
+  conferirVersao(1500);
   if (!S.gps || Date.now() - S.gps.quando > 5 * 60000) pegarGPS();
   renderTudo(); atualizarDados(); reouvir(); reouvirVivo(); reouvirChat();
   if (S.acesso) { buscarPatch(); enviarPendentes(); }
@@ -2482,7 +2520,7 @@ async function iniciar() {
   S.compSalvo = await pref.get('comp', null);
   S.lidas = await pref.get('lidas', {});
   S.instalarFechado = await pref.get('instalarFechado', false);
-  if (!NATIVO && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  prepararAtualizacaoWeb();
   if (Sinal.ATIVO && !S.acesso) mostrarPortao();
   await carregarDados();
   if (!S.dados) { $('resultado').innerHTML = '<div class="vazio">Não consegui abrir os horários. Feche e abra o app de novo.</div>'; return; }
@@ -2502,7 +2540,7 @@ async function iniciar() {
   if ((S.acesso || !Sinal.ATIVO) && !(await pref.get('tutorialVisto', false))) setTimeout(abrirTutorial, 800);
   else if (S.acesso || !Sinal.ATIVO) setTimeout(verNovidades, 1500);
   verAvisoAberto();
-  if (Date.now() - (await pref.get('ultimaChecagem', 0)) > 20 * 3600000) setTimeout(() => procurarAtualizacao(false), 3000);
+  conferirVersao(3000);
   if (Sinal.ATIVO) {
     Sinal.iniciar().then(() => {
       if (!S.acesso) return;
