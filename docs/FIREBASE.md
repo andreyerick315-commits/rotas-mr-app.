@@ -44,13 +44,12 @@ sem ele os sinais só ficam guardados (é pouco espaço) e o app continua mostra
 ## 7. Notificação com o app fechado (push) — aviso de versão nova
 O Firebase Cloud Messaging é gratuito (plano Spark). O GitHub manda o aviso sozinho quando publica uma versão.
 
-1. **Android:** Configurações do projeto → **Adicionar app → Android**, pacote `io.github.andreyerick315.rotasmr`.
-   Baixe o `google-services.json` e coloque em `android/app/google-services.json` (não é senha; pode ir para o GitHub).
+1. **Android:** o app Android já está registrado (20/12/2026, apelido "Vai e Volta (Android)", pacote `io.github.andreyerick315.rotasmr`).
+   Falta baixar o `google-services.json` (Configurações do projeto → Seus apps → Vai e Volta (Android)) e colocar em `android/app/google-services.json` (não é senha; pode ir para o GitHub).
    Sem esse arquivo o push fica desligado no Android (o resto do app funciona normal).
-2. **iPhone (versão web):** Configurações do projeto → **Cloud Messaging → Certificados push da Web → Gerar par de chaves**.
-   Cole a **chave pública** em `src/push-config.js`. No iPhone só funciona com o app adicionado à Tela de Início
+2. **iPhone (versão web):** feito em 20/12/2026: par de chaves gerado em **Cloud Messaging → Certificados push da Web** e a **chave pública** já está em `src/push-config.js`. No iPhone só funciona com o app adicionado à Tela de Início
    (iOS 16.4 ou mais novo) e depois que a pessoa toca em Ajustes → **Receber avisos com o app fechado**.
-3. **Republique as regras** (passo 3): elas têm as coleções novas `push` e `esperas`.
+3. **Regras:** publicadas em 20/12/2026 (têm as coleções `push` e `esperas` e o cadastro de administradores pelo app).
 
 ## 8. Segredo FCM_CHAVE no GitHub (quem manda o aviso)
 Configurações do projeto → **Contas de serviço → Gerar nova chave privada** (baixa um .json).
