@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "778597026417",
+    "project_id": "rotas-mr",
+    "storage_bucket": "rotas-mr.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:778597026417:android:5568f7ab6e414101c969d0",
+        "android_client_info": {
+          "package_name": "io.github.andreyerick315.rotasmr"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC45bZIeyDRDlsRbMiOboum9Zdy7AD7waw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
