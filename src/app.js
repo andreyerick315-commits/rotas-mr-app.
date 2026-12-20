@@ -2493,8 +2493,9 @@ async function mudarSurdo(campo, valor) {
 
 // ---------------------------------------------------------------- O que há de novo (mostra 1x depois de atualizar)
 const NOVIDADES = {
-  id: '2026-12-vai-e-volta',
+  id: '2026-12-vai-e-volta-push',
   itens: [
+    ['🔔', 'Aviso de versão nova com o app fechado', 'Quando sair versão nova, o celular avisa mesmo com o app fechado. No iPhone, ligue em Perfil → Avisos e som.'],
     ['🚌', `Agora o app se chama ${NOME_APP}`, 'Nome novo, com o mesmo ícone e as mesmas funções.'],
     ['⏱️', 'Seu ônibus primeiro', 'O Início abre mostrando quanto falta para o seu ônibus passar e em qual ponto.'],
     ['📣', 'Comunicados', 'Avisos do administrador sobre atraso, feriado ou mudança de rota aparecem no Início e na aba Avisos.'],
