@@ -1,4 +1,4 @@
-# Gera o ícone próprio do Rotas Mr (marinho + turquesa) em todos os tamanhos:
+# Gera o ícone próprio do Vai e Volta (marinho + turquesa) em todos os tamanhos:
 # marca do app (src/img), ícones da versão web e do Android, e as telas de abertura (splash).
 # Uso: python3 scripts/icones.py   (precisa de: pip install cairocffi pillow)
 import math

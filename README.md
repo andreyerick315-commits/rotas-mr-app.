@@ -1,33 +1,23 @@
-# Rotas Mr
+# Vai e Volta
 
-App Android (não oficial) para consultar os ônibus da MR Transportes até a MBRF, em Vitória de Santo Antão.
+App Android (e versão web para iPhone) com os horários e os pontos do ônibus de trabalho, com aviso antes de ele passar.
 
-- **Início:** pelo GPS, mostra os ônibus que passam perto de você, o ponto para pegar (ou descer, na volta) e a hora estimada.
-- **Mapa:** a rota do ônibus escolhido, o seu ponto e a MBRF.
-- **Lembretes:** aviso no celular antes de o ônibus passar (padrão: 20 min).
-- **Favoritos:** seus ônibus de sempre, Minha casa, Minha parada e Meu turno (com os 2 dias de folga).
-- **Minha parada:** marque no mapa o lugar onde você pega o ônibus, mesmo fora da lista de pontos. O app acha os ônibus que passam ali (até 300 m da rota) e estima a hora.
-- **Som do aviso:** som de notificação, um toque de alarme do celular ou um áudio seu.
-- **Sinalizar chegada:** quem está no ônibus avisa onde ele está; quem marcou "Vou pegar este ônibus" recebe. Precisa do Firebase configurado: [docs/FIREBASE.md](docs/FIREBASE.md).
+- **Início:** o seu próximo ônibus em destaque (quanto falta, em qual ponto e a que horas), escolhido pelo GPS, pela Minha parada ou pela Minha casa e pelo seu turno. Embaixo, os outros horários.
+- **Mapa:** o ônibus escolhido, o seu ponto, o destino e o caminho real aprovado. Avisar, salvar, ir a pé, WhatsApp, Google Maps, "Vou pegar", chat, "Estou no ônibus", "Chegou!" e "Sinalizar".
+- **Avisos:** comunicados do administrador e os lembretes marcados (aviso antes de o ônibus passar; padrão: 20 min).
+- **Perfil:** meus ônibus (com "avisar todo dia"), turno com as 2 folgas, Minha casa, Minha parada, ajustes de aviso e som, distância, acessibilidade (aviso sem som: vibrar e piscar), ajuda e Sobre.
+- **Código de acesso:** o app só abre com um código de uso único, gerado pelo administrador.
+- **Administração** (só para administradores, no Perfil):
+  - visão geral com o que está pendente;
+  - comunicados para todos, para quem vai, para quem volta ou para um ônibus, com prazo;
+  - ônibus, pontos, feriados, destino, trajetos reais e esperas (tudo num rascunho que só vale ao publicar, com desfazer);
+  - códigos, aparelhos liberados, administradores e bloqueados no chat;
+  - chat de hoje (apagar mensagens, bloquear);
+  - problemas reportados;
+  - funções que podem ser desligadas e textos do app (aviso de responsabilidade, Sobre, WhatsApp do administrador).
 
-- **Chegou!:** quem está no ponto marca a hora em que o ônibus chegou; o app mostra a mediana dos últimos 30 dias.
-- **Reportar um erro:** em Ajustes ou no Mapa; o administrador vê a lista em Ajustes.
-- **Código de acesso:** o app só abre com um código de uso único, gerado pelo administrador em Ajustes.
-
-- **Estou no ônibus:** o ônibus fica fixo no topo (azul) e, se a pessoa aceitar, a localização dela é compartilhada até o fim da rota para os colegas verem o 🚌 ao vivo.
-- **Chat do ônibus:** para quem marcou "Vou pegar"; as mensagens somem quando o ônibus chega.
-- **Procurar atualização:** em Ajustes (e um aviso no Início quando sai versão nova).
-- **Editar rotas (administrador):** mover/criar/renomear pontos, editar/criar/apagar ônibus e publicar para todos (com desfazer).
-- **Trajeto real:** quem compartilha a localização ajuda a desenhar o caminho de verdade e os horários reais; o administrador aprova em Ajustes → Editar rotas → Trajetos.
-- **Minha casa no mapa:** além de usar a localização atual.
-- **Acessibilidade (pessoa surda):** aviso sem som com vibração forte, tela cheia piscando (Android: até com o celular bloqueado) e contagem regressiva. Ajustes → Acessibilidade.
-- **O que há de novo:** depois de atualizar, o app mostra uma vez as novidades.
-- **Estou aguardando no ponto:** quem espera manda a localização; se estiver a até 100 m do ponto mais perto, vira sugestão. O administrador confere no mapa (Editar rotas → Esperas) e move o ponto para todos.
-- **Mapa sem linha reta:** a linha do ônibus só aparece com o caminho real aprovado (Editar rotas → Trajetos → Aprovar e publicar); quem embarcou no meio completa o caminho a partir do ponto em que entrou.
-- **Aviso de versão nova:** janela ao abrir o app e notificação com o app fechado (precisa configurar: [docs/FIREBASE.md](docs/FIREBASE.md), passos 7 e 8).
-- **Tutorial:** na primeira vez o app mostra o aviso de responsabilidade e ensina cada função (Ajustes → Ver o tutorial de novo).
-
-As rotas, os pontos e os horários são os informados pela MR Transportes; a hora em cada ponto é estimada.
+Os recursos em grupo usam o Firebase: [docs/FIREBASE.md](docs/FIREBASE.md).
+As rotas, os pontos e os horários são os informados pela empresa de transporte; a hora em cada ponto é estimada.
 
 ## iPhone (versão web)
 Abra **https://andreyerick315-commits.github.io/rotas-mr-app./** no Safari e toque em **Compartilhar → Adicionar à Tela de Início**.
@@ -38,15 +28,19 @@ Criado por **Andrey Erick**.
 
 ## Baixar
 
-[Baixar o RotasMr.apk](https://github.com/andreyerick315-commits/rotas-mr-app./releases/latest/download/RotasMr.apk) — no Android, permita "instalar apps desta fonte" quando o celular pedir.
+[Baixar o VaiEVolta.apk](https://github.com/andreyerick315-commits/rotas-mr-app./releases/latest/download/VaiEVolta.apk) — no Android, permita "instalar apps desta fonte" quando o celular pedir.
+Cada versão também sai com o nome antigo (`RotasMr.apk`), para quem tem uma versão antiga conseguir atualizar pelo app.
 
 ## Horários
 
 Os horários, pontos e feriados ficam em [`data/rotas.json`](data/rotas.json). O app baixa esse arquivo sozinho quando tem internet; mudar só ele **não** exige instalar o app de novo.
+O administrador também muda ônibus, pontos, feriados e destino pelo app (Administração → Rotas, pontos e feriados), sem mexer neste arquivo.
 
 ## Como é montado
 
-O GitHub Actions monta o APK a cada mudança no código (`.github/workflows/apk.yml`) e publica em *Releases*.
+O GitHub Actions monta o APK a cada mudança no código (`.github/workflows/apk.yml`) e publica em *Releases*. Ramos `novidades-*` montam um APK só de teste (fica nos artefatos da execução).
 O APK é assinado com uma chave de teste guardada no repositório (`android/app/rotasmr-teste.keystore`), para as atualizações instalarem por cima. Ela não serve para publicar na Play Store.
+Os nomes internos (pacote `io.github.andreyerick315.rotasmr`, projeto Firebase `rotas-mr`, este endereço) continuam os mesmos para não quebrar quem já instalou.
 
 Mapa: [OpenFreeMap](https://openfreemap.org) · © OpenMapTiles · dados © colaboradores do OpenStreetMap.
+Letra: [Barlow](https://github.com/jpt/barlow) (SIL Open Font License, em `src/fonts/OFL.txt`).

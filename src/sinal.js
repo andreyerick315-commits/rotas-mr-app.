@@ -1,4 +1,4 @@
-// "Sinalizar chegada": troca de sinais entre colaboradores pelo Firebase (Firestore + login anônimo).
+// Recursos em grupo pelo Firebase (Firestore + login anônimo): sinais, ao vivo, chat, códigos, rotas editadas, comunicados e painel do administrador.
 // Só funciona com FIREBASE_CONFIG preenchido. Nada aqui roda se ATIVO for false.
 import { FIREBASE_CONFIG } from './firebase-config.js';
 import { CapacitorHttp } from '@capacitor/core';
@@ -381,4 +381,87 @@ export async function tokenWeb(vapidKey, serviceWorkerRegistration) {
   const m = await import('firebase/messaging');
   if (!(await m.isSupported())) return null;
   return m.getToken(m.getMessaging(fb.app), { vapidKey, serviceWorkerRegistration });
+}
+
+// ---------------------------------------------------------------- comunicados e ajustes do app (administrador)
+// rotas/avisos = { json: lista de comunicados }  ·  rotas/config = { json: funções e textos do app }
+// Lê quem tem acesso; só o administrador grava (regra já existente de /rotas/{doc}).
+function lerJson(x) { try { return x && x.json ? JSON.parse(x.json) : null; } catch { return null; } }
+export async function ouvirRotas(nome, cb) {
+  if (!(await iniciar())) return () => {};
+  const { doc, onSnapshot } = fb.fs;
+  return onSnapshot(doc(fb.db, 'rotas', nome), (s) => cb(s.exists() ? lerJson(s.data()) : null), () => cb(undefined));
+}
+export async function lerRotas(nome) {
+  if (!(await iniciar())) return null;
+  const { doc, getDoc } = fb.fs;
+  const r = await comTempo(getDoc(doc(fb.db, 'rotas', nome)));
+  return r.exists() ? lerJson(r.data()) : null;
+}
+export async function gravarRotas(nome, valor) {
+  await iniciar();
+  const { doc, setDoc, serverTimestamp } = fb.fs;
+  await comTempo(setDoc(doc(fb.db, 'rotas', nome), { json: JSON.stringify(valor), em: serverTimestamp() }));
+}
+
+// ---------------------------------------------------------------- painel do administrador
+// Números da visão geral. Cada contagem que falhar volta null (a tela mostra "—").
+export async function resumoAdmin(dia) {
+  await iniciar();
+  const { collection, query, where, getCountFromServer } = fb.fs;
+  const n = async (q) => { try { return (await comTempo(getCountFromServer(q))).data().count; } catch { return null; } };
+  const c = (x) => collection(fb.db, x);
+  const [acessos, livres, errosNovos, trajetos, esperas, mensagens, vou] = await Promise.all([
+    n(c('acessos')), n(query(c('convites'), where('usado', '==', false))), n(query(c('erros'), where('status', '==', 'novo'))),
+    n(c('trajetos')), n(c('esperas')), n(query(c('mensagens'), where('dia', '==', dia))), n(c('colaboradores')),
+  ]);
+  return { acessos, livres, errosNovos, trajetos, esperas, mensagens, vou };
+}
+// Quem está compartilhando a localização hoje (o app filtra os últimos minutos).
+export async function aoVivoHoje(dia) {
+  if (!(await iniciar())) return [];
+  const { collection, query, where, getDocs } = fb.fs;
+  const r = await comTempo(getDocs(query(collection(fb.db, 'aoVivo'), where('dia', '==', dia))));
+  return r.docs.map((d) => { const x = d.data({ serverTimestamps: 'estimate' }); return { uid: d.id, chave: x.chave, ponto: x.ponto, quando: x.quando ? x.quando.toDate() : null }; });
+}
+// Aparelhos liberados (ID do aparelho, código usado e quando entrou).
+export async function listarAcessos() {
+  if (!(await iniciar())) return [];
+  const { collection, query, orderBy, limit, getDocs } = fb.fs;
+  const r = await comTempo(getDocs(query(collection(fb.db, 'acessos'), orderBy('em', 'desc'), limit(300))));
+  return r.docs.map((d) => { const x = d.data({ serverTimestamps: 'estimate' }); return { uid: d.id, codigo: x.codigo || '', em: x.em ? x.em.toDate() : null }; });
+}
+// Administradores. Listar, criar e tirar precisa das regras novas do Firebase (firestore.rules desta versão).
+export async function listarAdmins() {
+  if (!(await iniciar())) return [];
+  const { collection, getDocs } = fb.fs;
+  const r = await comTempo(getDocs(collection(fb.db, 'admins')));
+  return r.docs.map((d) => { const x = d.data({ serverTimestamps: 'estimate' }); return { uid: d.id, em: x.em && x.em.toDate ? x.em.toDate() : null }; });
+}
+export async function criarAdmin(uidNovo) {
+  const uid = await iniciar();
+  const { doc, setDoc, serverTimestamp } = fb.fs;
+  await comTempo(setDoc(doc(fb.db, 'admins', uidNovo), { em: serverTimestamp(), por: uid }));
+}
+export async function tirarAdmin(uidOutro) {
+  await iniciar(); const { doc, deleteDoc } = fb.fs;
+  await comTempo(deleteDoc(doc(fb.db, 'admins', uidOutro)));
+}
+export async function listarBloqueados() {
+  if (!(await iniciar())) return [];
+  const { collection, getDocs } = fb.fs;
+  const r = await comTempo(getDocs(collection(fb.db, 'bloqueados')));
+  return r.docs.map((d) => { const x = d.data({ serverTimestamps: 'estimate' }); return { uid: d.id, em: x.em ? x.em.toDate() : null }; });
+}
+export async function desbloquear(uid) {
+  await iniciar(); const { doc, deleteDoc } = fb.fs;
+  await comTempo(deleteDoc(doc(fb.db, 'bloqueados', uid)));
+}
+// Todas as mensagens de hoje, de todos os ônibus (moderação).
+export async function mensagensDoDia(dia) {
+  if (!(await iniciar())) return [];
+  const { collection, query, where, limit, getDocs } = fb.fs;
+  const r = await comTempo(getDocs(query(collection(fb.db, 'mensagens'), where('dia', '==', dia), limit(500))));
+  return r.docs.map((d) => { const x = d.data({ serverTimestamps: 'estimate' }); return { id: d.id, uid: x.uid, chave: x.chave, texto: x.texto, nome: x.nome, quando: x.quando ? x.quando.toDate() : new Date() }; })
+    .sort((a, b) => b.quando - a.quando);
 }

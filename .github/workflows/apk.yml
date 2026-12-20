@@ -1,4 +1,4 @@
-name: Gerar APK do Rotas Mr
+name: Gerar APK do Vai e Volta
 
 on:
   push:
@@ -59,7 +59,7 @@ jobs:
         if: github.ref != 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
-          name: RotasMr-teste
+          name: VaiEVolta-teste
           path: android/app/build/outputs/apk/release/app-release.apk
 
       - name: Publicar a versão (link fixo para baixar)
@@ -67,10 +67,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk RotasMr.apk
-          gh release create "v1.0.${{ github.run_number }}" RotasMr.apk \
-            --title "Rotas Mr 1.0.${{ github.run_number }}" \
-            --notes "Baixe o RotasMr.apk no celular Android e toque para instalar." \
+          cp android/app/build/outputs/apk/release/app-release.apk VaiEVolta.apk
+          # RotasMr.apk: o mesmo arquivo com o nome antigo, para quem ainda tem a versão antiga conseguir atualizar pelo app
+          cp VaiEVolta.apk RotasMr.apk
+          gh release create "v1.0.${{ github.run_number }}" VaiEVolta.apk RotasMr.apk \
+            --title "Vai e Volta 1.0.${{ github.run_number }}" \
+            --notes "Baixe o VaiEVolta.apk no celular Android e toque para instalar." \
             --latest
 
       # Notificação com o app fechado para todos os aparelhos. Precisa do segredo FCM_CHAVE (docs/FIREBASE.md, passo 8).

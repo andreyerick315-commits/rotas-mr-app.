@@ -1,5 +1,5 @@
 rules_version = '2';
-// Regras do Rotas Mr. Cole no Firebase: Firestore Database > Regras > Publicar.
+// Regras do app Vai e Volta. Cole no Firebase: Firestore Database > Regras > Publicar.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -8,10 +8,15 @@ service cloud.firestore {
     function temAcesso() { return ehAdmin() || (logado() && exists(/databases/$(database)/documents/acessos/$(request.auth.uid))); }
     function d() { return request.resource.data; }
 
-    // Quem pode gerar códigos. Só se cria pelo console do Firebase (id = ID do aparelho do administrador).
+    // Administradores (id = ID do aparelho). O primeiro é criado pelo console do Firebase.
+    // Um administrador adiciona outros pelo app e pode tirá-los, menos a si mesmo (o app nunca fica sem nenhum).
     match /admins/{uid} {
-      allow get: if logado() && request.auth.uid == uid;
-      allow list, write: if false;
+      allow get: if logado() && (request.auth.uid == uid || ehAdmin());
+      allow list: if ehAdmin();
+      allow create: if ehAdmin() && uid.size() >= 10 && uid.size() <= 128
+        && d().keys().hasOnly(['em', 'por']) && d().em == request.time && d().por == request.auth.uid;
+      allow delete: if ehAdmin() && uid != request.auth.uid;
+      allow update: if false;
     }
 
     // Códigos de acesso: o administrador cria; cada código é usado uma vez só.
@@ -128,7 +133,7 @@ service cloud.firestore {
       allow list, write: if ehAdmin();
     }
 
-    // Rotas editadas pelo administrador (por cima da planilha da MR).
+    // Feito pelo administrador: rotas editadas (por cima da planilha), comunicados (avisos) e ajustes do app (config).
     match /rotas/{doc} {
       allow read: if temAcesso();
       allow write: if ehAdmin();

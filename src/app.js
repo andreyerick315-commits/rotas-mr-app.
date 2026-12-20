@@ -1,4 +1,4 @@
-// Rotas Mr — telas e integração com o celular (GPS, avisos, links).
+// Vai e Volta — telas e integração com o celular (GPS, avisos, links).
 import { Capacitor, CapacitorHttp, SystemBars, SystemBarsStyle, SystemBarType, registerPlugin } from '@capacitor/core';
 import { Geolocation } from '@capacitor/geolocation';
 import { LocalNotifications } from '@capacitor/local-notifications';
@@ -15,7 +15,10 @@ const AvisoForte = registerPlugin('AvisoForte'); // android/.../AvisoFortePlugin
 const BG = registerPlugin('BackgroundGeolocation'); // @capacitor-community/background-geolocation (localização com a tela desligada)
 
 const URL_DADOS = 'https://raw.githubusercontent.com/andreyerick315-commits/rotas-mr-app./main/data/rotas.json';
-const LINK_APP = 'https://github.com/andreyerick315-commits/rotas-mr-app./releases/latest/download/RotasMr.apk';
+// Nome do app nas telas, avisos e mensagens. Os nomes internos (pacote do Android, projeto do Firebase,
+// endereço do GitHub) continuam os mesmos para não quebrar quem já instalou.
+const NOME_APP = 'Vai e Volta';
+const LINK_APP = 'https://github.com/andreyerick315-commits/rotas-mr-app./releases/latest/download/VaiEVolta.apk';
 const LINK_IPHONE = 'https://andreyerick315-commits.github.io/rotas-mr-app./'; // versão web (GitHub Pages)
 const LINKS_TEXTO = `Android: ${LINK_APP}\niPhone (abra no Safari e toque em Compartilhar → Adicionar à Tela de Início): ${LINK_IPHONE}`;
 const ESTILO_MAPA = 'https://tiles.openfreemap.org/styles/liberty';
@@ -27,6 +30,7 @@ const anotar = (t) => { LOGS.push(`${new Date().toISOString().slice(11, 19)} ${S
 window.addEventListener('error', (e) => anotar(`${e.message} @${String(e.filename || '').split('/').pop()}:${e.lineno}`));
 window.addEventListener('unhandledrejection', (e) => anotar(`promessa: ${(e.reason && (e.reason.code || e.reason.message)) || e.reason}`));
 const ID_SINAL0 = 90000; // avisos de sinal de chegada: 90000–99998
+const ID_COM0 = 80000; // comunicados do administrador: 80000–89999
 const PREFIXO_MINHA = '★ ';
 
 const S = {
@@ -40,12 +44,27 @@ const S = {
   msgs: [], chatAberto: null, lidas: {}, ultimaMsg: 0, versaoNova: null,
   paradaOnibus: {}, paradasProprias: [], escolhendoChave: null, acesso: false, admin: false, regs: {}, codigos: null, codigoNovo: null, ultimaChegada: {},
   nome: '', vou: [], sinais: [], sinalOn: false, sinalErro: false, contagem: {}, ultimoSinal: 0, vistos: new Set(), pararOuvir: null,
+  conf: null, comunicados: [], comVistos: [], comFechados: [], admSec: 'geral', ajSec: null,
 };
 
 // ---------------------------------------------------------------- utilidades
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const DIAS_SEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+const cap = (t) => (t ? t[0].toUpperCase() + t.slice(1) : t);
+const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+// Destino das idas e origem das voltas (a empresa). O administrador pode mudar o nome e o lugar.
+const DEST = () => (S.dados && S.dados.brf && S.dados.brf.nome) || 'MBRF';
+// Funções que o administrador pode desligar (Administração → Funções e textos). Sem ajuste salvo, tudo ligado.
+const FUNCOES = [
+  ['chat', 'Chat do ônibus', 'Conversa de quem marcou "Vou pegar" no mesmo ônibus.'],
+  ['aoVivo', 'Estou no ônibus (ao vivo)', 'Quem está no ônibus mostra aos colegas onde ele está.'],
+  ['chegou', 'Chegou! e horário real', 'Grava a hora em que o ônibus parou no ponto e mostra a média.'],
+  ['sinalizar', 'Sinalizar onde ele está', 'Aviso rápido de dentro do ônibus.'],
+  ['aguardando', 'Estou aguardando no ponto', 'Ajuda a corrigir o lugar dos pontos.'],
+  ['reportar', 'Reportar um problema', 'Formulário de erros e sugestões.'],
+];
+const liga = (k) => !(S.conf && S.conf.funcoes && S.conf.funcoes[k] === false);
 const pref = {
   async get(k, def) {
     try { const { value } = await Preferences.get({ key: k }); return value ? JSON.parse(value) : def; } catch { return def; }
@@ -92,6 +111,26 @@ const IC = {
   lixo: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
   engr: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 01-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 010-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 014 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 010 4h-.1a1.7 1.7 0 00-1.5 1z"/>',
   relogio: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  seta: '<path d="M9 6l6 6-6 6"/>',
+  voltar: '<path d="M15 5l-7 7 7 7"/>',
+  pessoa: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0116 0"/>',
+  megafone: '<path d="M3 10v4a1 1 0 001 1h3l6 4V5L7 9H4a1 1 0 00-1 1z"/><path d="M16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12"/>',
+  calendario: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  chat: '<path d="M20 12a8 8 0 01-11.6 7.1L4 20l1.1-4.4A8 8 0 1120 12z"/>',
+  editar: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/>',
+  mais: '<path d="M12 5v14M5 12h14"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7"/>',
+  alerta: '<path d="M12 3.5l9.5 17h-19z"/><path d="M12 10v4.5M12 17.5v.5"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
+  ouvido: '<path d="M7 10a5 5 0 1110 0c0 2.6-1.6 3.6-2.6 4.8-.9 1-1 2.2-1.9 3.4A2.6 2.6 0 018 17"/><path d="M10 10a2 2 0 014 0"/>',
+  compartilhar: '<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/>',
+  ajuda: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 014.8.9c0 1.7-2.4 2.1-2.4 3.7M12 17v.5"/>',
+  onibus: '<rect x="5" y="3" width="14" height="15" rx="3"/><path d="M5 11h14M8 18v2M16 18v2"/><circle cx="8.5" cy="14.5" r="1"/><circle cx="15.5" cy="14.5" r="1"/>',
+  painel: '<rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="5" rx="2"/><rect x="13" y="10" width="8" height="11" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/>',
+  ajustes: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+  aovivo: '<circle cx="12" cy="12" r="2"/><path d="M8.5 8.5a5 5 0 000 7M15.5 8.5a5 5 0 010 7M5.6 5.6a9 9 0 000 12.8M18.4 5.6a9 9 0 010 12.8"/>',
+  enviar: '<path d="M4 12l16-8-6 16-2.5-6.5z"/>',
 };
 const icone = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
 
@@ -101,12 +140,13 @@ async function carregarDados() {
   const cache = await pref.get('dados', null);
   let base = null;
   try { base = await (await fetch('dados.json')).json(); } catch { /* sem cópia */ }
-  const ok = [cache, base].filter(valido).sort((a, b) => (a.versao < b.versao ? 1 : -1));
+  // a mais nova ganha; empate: a que veio dentro do app (pode ter textos corrigidos na mesma versão de horários)
+  const ok = [cache, base].filter(valido).sort((a, b) => (a.versao < b.versao ? 1 : a.versao > b.versao ? -1 : a === base ? -1 : 1));
   S.planilha = ok[0] || null;
   S.patch = await pref.get('patch', null);
   aplicarDados();
 }
-// dadosBase = planilha da MR + edições publicadas pelo administrador (rotas/patch no Firebase).
+// dadosBase = planilha + edições publicadas pelo administrador (rotas/patch no Firebase).
 function aplicarDados() { S.dadosBase = S.planilha ? L.aplicarPatch(S.planilha, S.patch) : null; aplicarMinha(); }
 async function buscarPatch() {
   try {
@@ -183,59 +223,91 @@ function origemPadrao() {
 const nomeMinha = () => (S.minha ? S.minha.nome.slice(PREFIXO_MINHA.length) : '');
 
 // ---------------------------------------------------------------- Início
+// Folha "De onde você sai" (ida) / "Para onde você vai" (volta): escolhe a origem e mostra o GPS.
 function renderLugar() {
-  const el = $('campo-lugar');
+  renderFiltro();
+  const el = $('campo-lugar'); if (!el) return;
   const ida = S.sentido === 'Ida';
-  const chips = [];
-  if (ida || !S.casa) chips.push(`<button class="chip ${S.origem === 'gps' ? 'on' : ''}" data-origem="gps">${icone('alvo')}Onde estou agora</button>`);
-  if (S.minha) chips.push(`<button class="chip ${S.origem === 'minha' ? 'on' : ''}" data-origem="minha">${icone('pin')}Minha parada</button>`);
-  if (S.casa) chips.push(`<button class="chip ${S.origem === 'casa' ? 'on' : ''}" data-origem="casa">${icone('casa')}Minha casa</button>`);
-  if (!ida && S.casa) chips.push(`<button class="chip ${S.origem === 'gps' ? 'on' : ''}" data-origem="gps">${icone('alvo')}Onde estou</button>`);
-  let status = '';
-  const usaGps = S.origem === 'gps' || (S.origem === 'casa' && !S.casa) || (S.origem === 'minha' && !S.minha);
-  if (S.origem === 'minha' && S.minha) {
-    status = `${ida ? 'Saindo da' : 'Descendo na'} Minha parada <b>${esc(nomeMinha())}</b> · <button class="link" data-acao="escolher-parada">mudar</button>`;
-  } else if (usaGps) {
-    status = {
-      nada: 'Toque em "Onde estou agora" para usar o GPS.',
-      buscando: 'Procurando sua localização…',
-      ok: S.gps ? `Perto de <b>${esc(perto(S.gps))}</b> · precisão de ${Math.round(S.gps.prec || 0)} m` : '',
-      negado: 'O app precisa da sua localização para achar os pontos perto de você. <button class="link" data-acao="gps">Permitir</button>',
-      desligado: 'A localização do celular está desligada. Ligue e <button class="link" data-acao="gps">tente de novo</button>.',
-      erro: 'Não consegui pegar sua localização. <button class="link" data-acao="gps">Tentar de novo</button>',
-    }[S.gpsEstado];
-  } else status = `Saindo da Minha casa, perto de <b>${esc(perto(S.casa))}</b>`;
-  if (!ida && !S.casa && S.origem !== 'minha') status += '<div class="dica">Salve sua casa para o app saber onde você desce na volta. <button class="link" data-acao="casa-mapa">Marcar no mapa</button> ou, se estiver em casa, <button class="link" data-acao="salvar-casa">usar onde estou</button>.</div>';
-  if (ida && !S.minha && S.origem === 'gps') status += ' <button class="link" data-acao="escolher-parada">Marcar minha parada</button>';
-  if (!ida && S.casa && S.origem === 'casa') status = `Indo para a Minha casa, perto de <b>${esc(perto(S.casa))}</b>`;
-  $('rot-lugar').textContent = ida ? 'DE ONDE VOCÊ SAI' : 'PARA ONDE VOCÊ VAI';
-  el.innerHTML = `<div class="chips">${chips.join('')}</div><div class="status">${status}</div>`;
+  const gps = {
+    nada: 'Usa o GPS do celular', buscando: 'Procurando sua localização…',
+    ok: S.gps ? `Perto de ${esc(perto(S.gps))}, precisão de ${Math.round(S.gps.prec || 0)} m` : 'Usa o GPS do celular',
+    negado: 'O app está sem permissão de localização', desligado: 'A localização do celular está desligada', erro: 'Não consegui pegar sua localização',
+  }[S.gpsEstado] || '';
+  const op = (k, ic, titulo, sub, ok = true) => `<button class="opcao ${S.origem === k ? 'on' : ''}" data-origem="${k}" ${ok ? '' : 'disabled'} aria-pressed="${S.origem === k}">
+    <span class="opcao-ic">${icone(ic)}</span><span class="opcao-tx"><b>${titulo}</b><small>${sub}</small></span><span class="radio" aria-hidden="true"></span></button>`;
+  el.innerHTML = `${op('gps', 'alvo', 'Onde estou agora', gps)}
+    ${op('minha', 'pin', 'Minha parada', S.minha ? esc(nomeMinha()) : 'Ainda não marcada', !!S.minha)}
+    ${op('casa', 'casa', 'Minha casa', S.casa ? `Perto de ${esc(perto(S.casa))}` : 'Ainda não salva', !!S.casa)}
+    ${['negado', 'desligado', 'erro'].includes(S.gpsEstado) ? `<button class="btn claro" data-acao="gps">${icone('alvo')}Tentar a localização de novo</button>` : ''}
+    <div class="botoes">
+      <button class="btn claro" data-acao="escolher-parada">${icone('pin')}${S.minha ? 'Mudar a parada' : 'Marcar parada'}</button>
+      <button class="btn claro" data-acao="casa-mapa">${icone('casa')}${S.casa ? 'Mudar a casa' : 'Marcar casa'}</button>
+    </div>
+    <p class="mini">${ida ? 'Na ida, o app procura os pontos perto daqui.' : 'Na volta, o app procura onde você desce perto daqui.'} Use a Minha parada para um lugar fora da lista de pontos.</p>`;
 }
-
-function renderForm() {
-  document.querySelectorAll('[data-sentido]').forEach((b) => b.classList.toggle('on', b.dataset.sentido === S.sentido));
-  $('rot-hora').textContent = S.sentido === 'Ida' ? 'CHEGAR NA MBRF ATÉ' : 'SAIO DA MBRF ÀS';
-  $('hora').value = L.hhmm(S.horaMin);
-  const hoje = L.soDia(new Date());
-  const dif = Math.round((S.data - hoje) / 86400000);
-  document.querySelectorAll('[data-dia]').forEach((b) => b.classList.toggle('on', Number(b.dataset.dia) === dif));
-  $('data').value = L.chaveDia(S.data);
-  $('data').classList.toggle('on', dif < 0 || dif > 1);
-  $('dia-nome').textContent = nomeDia(S.data);
+function abrirOrigem() {
+  const t = S.sentido === 'Ida' ? 'De onde você sai' : 'Para onde você vai';
+  S.origemAberta = true;
+  $('ajustes').innerHTML = `<div class="painel" role="dialog" aria-label="${t}">
+    <div class="cab"><h2>${t}</h2><button class="ic-btn" data-acao="fechar" aria-label="Fechar">${icone('x')}</button></div>
+    <div id="campo-lugar"></div></div>`;
+  $('ajustes').hidden = false;
+  renderLugar();
+}
+const saudacao = () => {
+  const h = new Date().getHours();
+  const s = h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
+  return S.nome ? `${s}, ${S.nome.split(' ')[0]}` : s;
+};
+// Resumo da busca: de onde, a que horas e em que dia. Cada linha muda com um toque.
+function renderFiltro() {
+  const el = $('filtro'); if (!el || !S.dados) return;
+  if (!el.firstChild) el.innerHTML = '<div id="filtro-origem"></div><div id="filtro-quando"></div><div id="filtro-dica"></div>';
+  const ida = S.sentido === 'Ida';
+  const usaGps = S.origem === 'gps' || (S.origem === 'casa' && !S.casa) || (S.origem === 'minha' && !S.minha);
+  const sub = usaGps
+    ? ({ nada: 'Toque para usar a localização', buscando: 'Procurando você…', ok: S.gps ? `perto de ${esc(perto(S.gps))}` : '', negado: 'Sem permissão de localização', desligado: 'Localização desligada', erro: 'Não achei sua localização' }[S.gpsEstado] || '')
+    : S.origem === 'minha' ? esc(nomeMinha()) : `perto de ${esc(perto(S.casa))}`;
+  const titulo = usaGps ? 'Onde estou agora' : S.origem === 'minha' ? 'Minha parada' : 'Minha casa';
+  $('filtro-origem').innerHTML = `<button class="filtro-lin" data-acao="origem">
+      <span class="filtro-ic">${icone(usaGps ? 'alvo' : S.origem === 'minha' ? 'pin' : 'casa')}</span>
+      <span class="filtro-tx"><small>${ida ? 'Saindo de' : 'Indo para'}</small><b>${titulo}</b>${sub ? `<em>${sub}</em>` : ''}</span>
+      <span class="seta">${icone('seta')}</span></button>`;
+  // não redesenha a hora enquanto a pessoa está escolhendo (o seletor do celular fica aberto em cima dela)
+  const foco = document.activeElement && ['hora', 'data'].includes(document.activeElement.id);
+  if (!foco) {
+    const dif = Math.round((S.data - L.soDia(new Date())) / 86400000);
+    const outro = dif < 0 || dif > 1;
+    $('filtro-quando').innerHTML = `<div class="filtro-lin quando">
+      <span class="filtro-ic">${icone('relogio')}</span>
+      <label class="filtro-tx"><small>${ida ? `Chegar em ${esc(DEST())} até` : `Saio de ${esc(DEST())} às`}</small><input id="hora" type="time" step="300" value="${L.hhmm(S.horaMin)}"></label>
+      <div class="dias" role="group" aria-label="Dia">
+        <button data-dia="0" class="${dif === 0 ? 'on' : ''}" aria-pressed="${dif === 0}">Hoje</button>
+        <button data-dia="1" class="${dif === 1 ? 'on' : ''}" aria-pressed="${dif === 1}">Amanhã</button>
+        <label class="outro ${outro ? 'on' : ''}">${outro ? esc(cap(nomeDia(S.data))) : `${icone('calendario')}Outro dia`}<input id="data" type="date" value="${L.chaveDia(S.data)}" aria-label="Escolher outro dia"></label>
+      </div></div>`;
+  }
   const t = S.turno;
-  let extra = '';
-  if (t && L.escalaVencida(t)) extra = '<div class="dica">Faz 6 meses que você salvou suas folgas. A escala mudou? <button class="link" data-acao="ajustes">Conferir</button> · <button class="link" data-acao="escala-igual">Continua igual</button></div>';
-  else if (t && !L.folgasDoTurno(t)) extra = '<div class="dica">Escolha seus 2 dias de folga para o app não marcar aviso neles. <button class="link" data-acao="ajustes">Escolher</button></div>';
-  $('turno-chip').innerHTML = (t
-    ? `<button class="chip turno" data-acao="usar-turno">${icone('relogio')}Meu turno: ${esc(t.entrada)}–${esc(t.saida)} · usar</button>`
-    : '<button class="link" data-acao="ajustes">Salvar meu turno (o app já abre no ônibus certo)</button>') + extra;
+  let dica = '';
+  if (t && L.escalaVencida(t)) dica = '<div class="dica">Faz 6 meses que você salvou suas folgas. A escala mudou? <button class="link" data-acao="perfil-turno">Conferir</button> · <button class="link" data-acao="escala-igual">Continua igual</button></div>';
+  else if (t && !L.folgasDoTurno(t)) dica = '<div class="dica">Escolha seus 2 dias de folga para o app não marcar aviso neles. <button class="link" data-acao="perfil-turno">Escolher</button></div>';
+  else if (!t) dica = '<div class="dica leve">Salve seu turno e o app já abre no ônibus certo. <button class="link" data-acao="perfil-turno">Salvar meu turno</button></div>';
+  const doTurno = t ? L.padraoDoTurno(t, new Date(), S.dados) : null;
+  const foraDoTurno = doTurno && (doTurno.sentido !== S.sentido || doTurno.horaMin !== S.horaMin || L.chaveDia(doTurno.data) !== L.chaveDia(S.data));
+  $('filtro-dica').innerHTML = (foraDoTurno ? `<button class="turno-volta" data-acao="usar-turno">${icone('relogio')}Voltar para o meu turno (${esc(t.entrada)} às ${esc(t.saida)})</button>` : '') + dica;
+}
+function renderForm() {
+  document.querySelectorAll('[data-sentido]').forEach((b) => { const on = b.dataset.sentido === S.sentido; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  const ir = document.querySelector('[data-sentido=Ida]'); if (ir) ir.textContent = `Ir para ${DEST()}`;
+  const ola = $('ola'); if (ola) ola.textContent = saudacao();
+  renderFiltro();
 }
 
 function bannerDia() {
   const f = L.feriadoDe(S.dados, S.data);
   if (!f) return '';
-  if (f.tipo === 'feriado') return `<div class="faixa feriado"><b>${esc(nomeDia(S.data))}: ${esc(f.nome)}.</b> As rotas de segunda a sexta e de segunda a sábado não rodam em feriado.</div>`;
-  return `<div class="faixa facultativo"><b>${esc(f.nome)}</b> é ponto facultativo. A MR pode mudar os horários: confirme.</div>`;
+  if (f.tipo === 'feriado') return `<div class="faixa feriado"><b>${esc(cap(nomeDia(S.data)))}: ${esc(f.nome)}.</b> As rotas de segunda a sexta e de segunda a sábado não rodam em feriado.</div>`;
+  return `<div class="faixa facultativo"><b>${esc(f.nome)}</b> é ponto facultativo: os horários podem mudar. Confirme antes de sair.</div>`;
 }
 
 // Explica quando o ponto sugerido não é o mais perto (ida: o ônibus passa mais tarde nele).
@@ -251,52 +323,183 @@ function dicaPonto(it, longo = false) {
     ? `o ônibus passa lá ~${L.hhmm(q.p.min)} e ainda dá a volta. Em ${esc(p.nome)} (${m(it.dist)}) ele passa ~${L.hhmm(p.min)}: você sai de casa <b>${ganho} min depois</b>.`
     : `ele chega lá ~${L.hhmm(q.p.min)}. Em ${esc(p.nome)} (${m(it.dist)}) você desce ~${L.hhmm(p.min)}: <b>${ganho} min antes</b>.`}</div>`;
 }
-function cartao(it, i) {
-  const o = it.o, ida = o.sentido === 'Ida', p = it.parada;
-  const fav = S.favs.some((f) => f.chave === chaveOnibus(o) && f.parada === (p ? p.nome : null));
-  const lin1 = p
-    ? `${ida ? 'Pegue no ponto' : 'Desça no ponto'} <b>${esc(p.nome)}</b> · ${p.ordem}º de ${o.paradas.length}${p.min != null ? ` · ${ida ? 'passa' : 'chega'} ~${L.hhmm(p.min)}` : ''}`
-    : 'Porta a porta: deixa cada um onde estiver (em Vitória)';
-  const chip = ida ? `chega ${o.chegada}` : o.chegada ? `fim ${o.chegada}` : 'volta';
-  const avisos = [it.aviso, o.nota].filter(Boolean).map((a) => `<div class="aviso">${esc(a)}</div>`).join('');
-  return `<article class="bus" data-i="${i}">
-    <div class="t"><b>${o.saida}</b><span class="tag">${chip}</span></div>
-    <div class="l1">${lin1}</div>
-    <div class="l2">${p ? esc(L.distTexto(it.dist)) + ' · ' : ''}${L.diasTexto(o)} · ${esc(o.regiao)}</div>
-    <div class="rel">${esc(L.relacaoTexto(it, o.sentido))}</div>${dicaPonto(it)}${linhaVivo(o, it.parada)}${avisos}
-    <div class="acoes">
-      <button data-acao="fav" data-i="${i}" class="${fav ? 'on' : ''}">${icone('estrela')}${fav ? 'Salvo' : 'Salvar'}</button>
-      <button data-acao="avisar" data-i="${i}">${icone('sino')}Avisar</button>
-      <button data-acao="ver-mapa" data-i="${i}">${icone('mapa')}Mapa</button>
-      <button data-acao="zap" data-i="${i}">${icone('zap')}WhatsApp</button>
-    </div></article>`;
-}
+const distCurta = (km) => String(L.distTexto(km)).split(' ·')[0];
 
+// O ônibus que importa agora, no letreiro do topo: o que a pessoa está dentro, o que acabou de passar, ou o 1º da busca.
+function painelProximo(r) {
+  const fixo = blocoFixo(); if (fixo) return { html: fixo, usou: false };
+  if (!lugarAtual()) {
+    const volta = S.sentido === 'Volta' && !S.casa;
+    return { usou: false, html: `<div class="prox vazio-prox"><p class="prox-tit">${volta ? 'Para onde você vai?' : 'Onde você está?'}</p>
+      <p class="prox-txt">${volta ? 'Salve a sua casa ou use a localização para ver o ônibus de volta.' : S.gpsEstado === 'buscando' ? 'Procurando sua localização…' : 'Use a localização do celular ou marque a sua parada para ver o seu ônibus.'}</p>
+      <div class="prox-bt"><button class="btn turq" data-acao="gps">${icone('alvo')}Usar a localização</button>
+        <button class="btn fantasma" data-acao="${volta ? 'casa-mapa' : 'escolher-parada'}">${icone(volta ? 'casa' : 'pin')}${volta ? 'Marcar casa' : 'Marcar parada'}</button></div></div>` };
+  }
+  if (!r || !r.itens.length) {
+    const mp = r && r.maisPerto;
+    const minha = S.origem === 'minha' && S.minha;
+    return { usou: false, html: `<div class="prox vazio-prox"><p class="prox-tit">Nenhum ônibus ${minha ? 'passa na sua parada' : 'perto de você'} ${esc(nomeDia(S.data))}</p>
+      <p class="prox-txt">${mp && mp.p && !minha ? `O ponto com ônibus mais perto é ${esc(mp.p.nome)}, a ${esc(distCurta(mp.dist))}. Hoje o app procura até ${String(S.cfg.maxKm).replace('.', ',')} km.` : 'Tente outro dia ou outro lugar.'}</p>
+      <div class="prox-bt">${minha ? '<button class="btn fantasma" data-acao="escolher-parada">Mudar a parada</button>' : '<button class="btn fantasma" data-acao="perfil-busca">Andar mais até o ponto</button>'}</div></div>` };
+  }
+  return { usou: true, html: cartaoProximo(r.itens[0], 0, r.modo) };
+}
+function cartaoProximo(it, i, modo) {
+  const o = it.o, ida = o.sentido === 'Ida', p = it.parada;
+  const chave = chaveOnibus(o);
+  const minAlvo = L.minutoDoAviso(o, p ? p.nome : null, S.dados);
+  const quando = L.naHora(S.data, minAlvo);
+  const falta = Math.round((quando - new Date()) / 60000);
+  const hoje = L.chaveDia(S.data) === hojeChave();
+  const hora = L.hhmm(minAlvo);
+  const fav = S.favs.some((f) => f.chave === chave && f.parada === (p ? p.nome : null));
+  const marcado = S.lembretes.some((l) => l.chave === chave && l.parada === (p ? p.nome : null) && new Date(l.base).getTime() === quando.getTime());
+  let tit, num, sub = '';
+  if (hoje && falta < 0) {
+    tit = ida ? 'Seu ônibus já passou às' : 'Sua volta já saiu às';
+    num = `<span class="hora-grande passou">${hora}</span>`;
+  } else if (hoje && falta < 120) {
+    tit = ida ? 'Seu ônibus passa em' : 'Sua volta sai em';
+    num = `<span class="hora-grande">${falta < 60 ? `${falta}<small>min</small>` : esc(L.duracao(falta))}</span>`;
+    sub = `às ${hora}`;
+  } else {
+    tit = hoje ? (ida ? 'Seu ônibus passa às' : 'Sua volta sai às') : `${cap(nomeDia(S.data))}, ${ida ? 'seu ônibus passa às' : 'sua volta sai às'}`;
+    num = `<span class="hora-grande">${hora}</span>`;
+    sub = hoje ? `daqui a ${L.duracao(falta)}` : '';
+  }
+  const onde = ida ? (p ? `no ponto <b>${esc(p.nome)}</b>` : 'porta a porta') : (p ? `desça no ponto <b>${esc(p.nome)}</b>${p.min != null ? ` por volta de ${L.hhmm(p.min)}` : ''}` : 'porta a porta');
+  const linha = ida ? `Ônibus das ${o.saida}, chega em ${esc(DEST())} às ${o.chegada}` : `Ônibus das ${o.saida}${o.chegada ? `, termina por volta de ${o.chegada}` : ''}`;
+  const avisos = [modo === 'perto' ? 'Fora do horário que você pediu: é o mais perto dele.' : '', it.aviso, o.nota].filter(Boolean).map((a) => `<p class="prox-aviso">${esc(a)}</p>`).join('');
+  return `<div class="prox">
+    <div class="prox-topo"><p class="prox-tit">${tit}</p>
+      <button class="estrela ${fav ? 'on' : ''}" data-acao="fav" data-i="${i}" aria-pressed="${fav}" aria-label="${fav ? 'Tirar dos meus ônibus' : 'Salvar nos meus ônibus'}">${icone('estrela', fav ? 'cheia' : '')}</button></div>
+    <div class="letreiro">${num}${sub ? `<span class="letreiro-sub">${sub}</span>` : ''}</div>
+    <p class="prox-onde">${onde}</p>
+    <p class="prox-linha">${linha}</p>
+    ${p && ida ? `<span class="prox-a-pe">${icone('ape')}${esc(L.distTexto(it.dist))}</span>` : ''}
+    ${linhaVivo(o, p)}${comunicadosDoOnibus(chave)}${avisos}
+    <div class="prox-bt">
+      ${hoje && falta < 0 ? `<button class="btn turq" data-acao="ver-amanha">${icone('calendario')}Ver o de amanhã</button>`
+        : `<button class="btn turq" data-acao="avisar" data-i="${i}" ${marcado ? 'disabled' : ''}>${icone(marcado ? 'check' : 'sino')}${marcado ? 'Aviso marcado' : `Avisar ${S.cfg.aviso} min antes`}</button>`}
+      <button class="btn fantasma" data-acao="ver-mapa" data-i="${i}">${icone('mapa')}Ver no mapa</button>
+    </div></div>`;
+}
+// Linha da tabela de horários (toque abre no mapa).
+function linhaOpcao(it, i) {
+  const o = it.o, ida = o.sentido === 'Ida', p = it.parada;
+  const hora = ida && p && p.min != null ? L.hhmm(p.min) : o.saida;
+  const onde = ida ? (p ? esc(p.nome) : 'Porta a porta') : (p ? `Desce em ${esc(p.nome)}${p.min != null ? ` ~${L.hhmm(p.min)}` : ''}` : 'Porta a porta');
+  const det = ida ? `Chega ${o.chegada}${p ? `, ${esc(distCurta(it.dist))} a pé` : ''}, ${esc(L.diasTexto(o))}` : `${cap(esc(L.relacaoTexto(it, o.sentido)))}, ${esc(L.diasTexto(o))}`;
+  const avisos = [it.aviso, o.nota].filter(Boolean).map((a) => `<div class="aviso">${esc(a)}</div>`).join('');
+  return `<div class="op" data-i="${i}" role="button" tabindex="0" aria-label="Ver no mapa: ${esc(hora)}, ${esc(p ? p.nome : 'porta a porta')}">
+    <span class="op-h">${hora}</span>
+    <span class="op-tx"><b>${onde}</b><small>${det}</small>${dicaPonto(it)}${linhaVivo(o, p)}${comunicadosDoOnibus(chaveOnibus(o))}${avisos}</span>
+    <span class="seta">${icone('seta')}</span></div>`;
+}
 function renderResultado() {
   const el = $('resultado');
   if (!S.dados) return;
   const lugar = lugarAtual();
-  const banner = blocoInstalar() + blocoAtualizacao(true) + blocoContagem() + blocoFixo() + bannerDia();
-  if (!lugar) {
-    S.resultado = null;
-    el.innerHTML = banner + `<div class="vazio">${S.sentido === 'Volta' && !S.casa ? 'Salve a Minha casa ou use "Onde estou agora" para ver os ônibus de volta.' : 'Assim que o GPS achar você, os ônibus aparecem aqui.'}</div>`;
-    return;
+  let r = null;
+  if (lugar) {
+    // Na Minha parada: só os ônibus que passam nela (ou num ponto colado nela).
+    const maxKm = S.origem === 'minha' && S.minha ? Math.min(S.cfg.maxKm, 0.35) : S.cfg.maxKm;
+    r = L.buscar({ dados: S.dados, sentido: S.sentido, lugar, data: S.data, horaMin: S.horaMin, janela: S.cfg.janela, maxKm, preferida });
   }
-  // Na Minha parada: só os ônibus que passam nela (ou num ponto colado nela).
-  const maxKm = S.origem === 'minha' && S.minha ? Math.min(S.cfg.maxKm, 0.35) : S.cfg.maxKm;
-  const r = L.buscar({ dados: S.dados, sentido: S.sentido, lugar, data: S.data, horaMin: S.horaMin, janela: S.cfg.janela, maxKm, preferida });
   S.resultado = r;
+  const topo = painelProximo(r);
+  $('painel-proximo').innerHTML = topo.html;
+  $('avisos-topo').innerHTML = blocoContagem() + blocoComunicados() + blocoInstalar() + blocoAtualizacao(true) + bannerDia();
+  const outros = r ? r.itens.map((it, k) => ({ it, k })).filter((x) => !(topo.usou && x.k === 0)) : [];
   const ida = S.sentido === 'Ida';
-  let resumo;
-  if (r.modo === 'ok') resumo = `${r.total} ${r.total > 1 ? 'ônibus' : 'ônibus'} para você ${ida ? `(chegam até ${L.duracao(S.cfg.janela)} antes)` : `(saem em até ${L.duracao(S.cfg.janela)})`}${r.total > 8 ? ' · mostrando os 8 mais perto do seu horário' : ''}`;
-  else if (r.modo === 'perto') resumo = 'Nenhum ônibus no seu horário. Os mais perto dele:';
-  else {
-    const mp = r.maisPerto;
-    resumo = (S.origem === 'minha' ? `Nenhum ônibus passa na Minha parada ${nomeDia(S.data)}.` : `Nenhum ônibus passa a até ${String(S.cfg.maxKm).replace('.', ',')} km de você ${nomeDia(S.data)}.`)
-      + (S.origem === 'minha' ? ' <button class="link" data-acao="escolher-parada">Mudar minha parada</button>' : '')
-      + (mp && mp.p && S.origem !== 'minha' ? ` O ponto com ônibus mais perto é <b>${esc(mp.p.nome)}</b> (${esc(L.distTexto(mp.dist))}). <button class="link" data-acao="ajustes">Aumentar a distância</button>` : '');
+  el.innerHTML = outros.length ? `<h2 class="sec">${topo.usou ? 'Outros horários' : 'Horários'}${r.modo === 'perto' ? ' perto do que você pediu' : ''}</h2>
+    <div class="ops">${outros.map((x) => linhaOpcao(x.it, x.k)).join('')}</div>
+    <p class="mini">${r.modo === 'ok' && r.total > 8 ? `Mostrando os 8 mais perto do seu horário, de ${r.total}. ` : ''}${ida ? `Ônibus que chegam em ${esc(DEST())} até ${L.duracao(S.cfg.janela)} antes do horário pedido.` : `Ônibus que saem até ${L.duracao(S.cfg.janela)} depois do horário pedido.`} A hora no ponto é estimada.</p>` : '';
+  atualizarBadges();
+}
+
+// ---------------------------------------------------------------- Comunicados do administrador
+// Ficam em rotas/avisos no Firebase. Aparecem no Início (os gerais), na aba Avisos (todos) e no ônibus a que se referem.
+const ativosCom = () => L.comunicadosAtivos(S.comunicados);
+const chavesMinhas = () => [...new Set([...S.favs.map((f) => f.chave), ...S.vou, S.fixo && S.fixo.chave, S.sel && S.sel.chave].filter(Boolean))];
+const comServeAMim = (c) => L.comunicadoServe(c, { chaves: chavesMinhas() });
+function rotuloChave(chave) {
+  const o = S.dados ? acharOnibus(chave) : null;
+  if (o) return `${o.sentido} das ${o.saida}`;
+  const [sentido, saida] = String(chave).split('|');
+  return saida ? `${sentido} das ${saida}` : chave;
+}
+const quandoCurto = (d) => `${nomeDia(d)} às ${hhmmDe(d)}`;
+function cartaoComunicado(c, { fechar = false, adm = false } = {}) {
+  const tipo = ['urgente', 'atencao'].includes(c.tipo) ? c.tipo : 'info';
+  const para = !c.alvo || c.alvo === 'todos' ? '' : c.alvo === 'Ida' ? 'Para quem vai' : c.alvo === 'Volta' ? 'Para quem volta' : `Ônibus: ${rotuloChave(c.alvo)}`;
+  const meta = [para, c.criado ? `Publicado ${quandoCurto(new Date(c.criado))}` : '', adm && c.ate ? `No ar até ${quandoCurto(new Date(c.ate))}` : ''].filter(Boolean).join('. ');
+  return `<article class="com ${tipo}">
+    <div class="com-tit">${icone(tipo === 'info' ? 'info' : 'alerta')}<b>${esc(c.titulo || 'Comunicado')}</b></div>
+    ${c.texto ? `<p>${esc(c.texto)}</p>` : ''}${meta ? `<small>${esc(meta)}.</small>` : ''}
+    ${fechar ? `<button class="ic-btn fechar" data-acao="com-fechar" data-id="${esc(c.id)}" aria-label="Esconder este comunicado">${icone('x')}</button>` : ''}
+    ${adm ? `<div class="com-bt"><button class="link" data-acao="com-editar" data-id="${esc(c.id)}">Editar</button><button class="link perigo" data-acao="com-apagar" data-id="${esc(c.id)}">Apagar</button></div>` : ''}
+  </article>`;
+}
+// No Início: os comunicados para todos e para o sentido escolhido (os de um ônibus aparecem no próprio ônibus).
+function blocoComunicados() {
+  const l = ativosCom().filter((c) => (!c.alvo || c.alvo === 'todos' || c.alvo === S.sentido) && !S.comFechados.includes(c.id));
+  if (!l.length) return '';
+  return l.slice(0, 2).map((c) => cartaoComunicado(c, { fechar: true })).join('')
+    + (l.length > 2 ? `<button class="link" data-aba="lembretes">Ver mais ${plural(l.length - 2, 'comunicado', 'comunicados')}</button>` : '');
+}
+function comunicadosDoOnibus(chave) {
+  return ativosCom().filter((c) => c.alvo === chave).map((c) => `<p class="com-inline ${['urgente', 'atencao'].includes(c.tipo) ? c.tipo : 'info'}">${c.tipo === 'info' ? '📣' : '⚠️'} <b>${esc(c.titulo || 'Comunicado')}</b>${c.texto ? `: ${esc(c.texto)}` : ''}</p>`).join('');
+}
+const naoVistos = () => ativosCom().filter((c) => !S.comVistos.includes(c.id)).length;
+function atualizarBadges() {
+  const n = naoVistos(); const b = $('badge-avisos');
+  if (b) { b.hidden = !n; b.textContent = n > 9 ? '9+' : String(n); }
+  const p = $('badge-perfil');
+  if (p) { const k = S.versaoNova ? 1 : 0; p.hidden = !k; p.textContent = '1'; }
+}
+async function marcarComunicadosVistos() {
+  const ids = ativosCom().map((c) => c.id);
+  if (ids.every((id) => S.comVistos.includes(id))) return;
+  S.comVistos = [...new Set([...S.comVistos, ...ids])].slice(-80);
+  await pref.set('comVistos', S.comVistos); atualizarBadges();
+}
+async function receberComunicados(lista) {
+  const antes = new Set((S.comunicados || []).map((c) => c.id));
+  const primeira = !S.comCarregou; S.comCarregou = true;
+  S.comunicados = Array.isArray(lista) ? lista : [];
+  await pref.set('comunicados', S.comunicados);
+  if (!primeira) {
+    for (const c of ativosCom()) {
+      if (antes.has(c.id) || !comServeAMim(c)) continue;
+      if (document.hidden) {
+        await agendar([{ nid: ID_COM0 + (Math.abs([...c.id].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) | 0, 7)) % 9999), chave: '', parada: '',
+          quando: new Date(Date.now() + 1000).toISOString(), title: `📣 ${c.titulo || 'Comunicado'}`, body: c.texto || '' }]).catch(() => {});
+      } else toast(`📣 ${c.titulo || 'Comunicado novo'}`);
+    }
   }
-  el.innerHTML = banner + `<h2 class="resumo">${resumo}</h2>` + r.itens.map(cartao).join('');
+  renderResultado();
+  if (S.aba === 'lembretes') renderLembretes();
+  if (S.aba === 'mapa' && !S.escolhendo) renderMapa();
+  if (!$('admin').hidden && ['comunicados', 'geral'].includes(S.admSec)) renderAdmin();
+}
+// Ajustes do app feitos pelo administrador (funções ligadas e textos), em rotas/config.
+function receberConfig(c) {
+  S.conf = c && typeof c === 'object' ? c : null;
+  pref.set('conf', S.conf);
+  renderTudo();
+}
+let pararComunicados = null, pararConfig = null, ligandoExtras = null;
+// Liga (uma vez só) a escuta dos comunicados e dos ajustes do app. Se cair, liga de novo ao voltar para o app.
+function ouvirExtras() {
+  if (!Sinal.ATIVO || !S.acesso || ligandoExtras) return ligandoExtras;
+  ligandoExtras = (async () => {
+    try {
+      if (!pararComunicados) pararComunicados = await Sinal.ouvirRotas('avisos', (v) => { if (v === undefined) { if (pararComunicados) pararComunicados(); pararComunicados = null; return; } receberComunicados(Array.isArray(v) ? v : []); });
+      if (!pararConfig) pararConfig = await Sinal.ouvirRotas('config', (v) => { if (v === undefined) { if (pararConfig) pararConfig(); pararConfig = null; return; } receberConfig(v); });
+    } catch { /* sem internet: tenta de novo ao voltar para o app */ }
+  })().finally(() => { ligandoExtras = null; });
+  return ligandoExtras;
 }
 
 // ---------------------------------------------------------------- seleção
@@ -384,7 +587,7 @@ function desenharRota() {
       const d = document.createElement('div');
       const meu = sel.parada && p.nome === sel.parada.nome;
       d.className = 'pt' + (p.brf ? ' brf' : '') + (meu ? ' meu' : '');
-      if (p.brf) d.textContent = 'MBRF';
+      if (p.brf) d.textContent = DEST();
       d.title = p.nome;
       if (meu || p.brf) {
         const r = document.createElement('span'); r.className = 'rot'; r.textContent = p.brf ? '' : p.nome; if (!p.brf) d.appendChild(r);
@@ -409,7 +612,7 @@ function renderMapa() {
   if (S.admTraj && !S.escolhendo) { const a = analisarTrajetos(S.admTraj); if (a) { renderFolhaTrajeto(a); return; } }
   if (S.admSug && !S.escolhendo) { const a = analisarSugestao(S.admSug); if (a) { renderFolhaSugestao(a); return; } }
   if (S.escolhendo) {
-    $('mapa-busca').innerHTML = `${icone('pin')}${S.escolhaModo === 'casa' ? 'Arraste até a sua casa' : S.escolhaModo === 'ponto' ? '🛠 Arraste até o lugar certo do ponto' : 'Arraste até a sua parada'}`;
+    $('mapa-busca').innerHTML = `${icone('pin')}${S.escolhaModo === 'casa' ? 'Arraste até a sua casa' : S.escolhaModo === 'ponto' ? 'Arraste até o lugar certo do ponto' : S.escolhaModo === 'destino' ? `Arraste até ${esc(DEST())}` : 'Arraste até a sua parada'}`;
     renderFolhaEscolha(); renderNotaMapa(); desenharRota();
     return;
   }
@@ -418,34 +621,40 @@ function renderMapa() {
   const ida = S.sentido === 'Ida';
   const nomeLugar = (l) => (l.rotulo === 'Minha casa' ? 'Minha casa' : l.rotulo === 'Minha parada' ? nomeMinha() : perto(l));
   $('mapa-busca').innerHTML = lugar
-    ? (ida ? `${icone('pin')}${esc(nomeLugar(lugar))} → MBRF · ${L.hhmm(S.horaMin)}` : `${icone('pin')}MBRF → ${esc(nomeLugar(lugar))} · ${L.hhmm(S.horaMin)}`)
+    ? `${icone('pin')}${ida ? `${esc(nomeLugar(lugar))} → ${esc(DEST())}` : `${esc(DEST())} → ${esc(nomeLugar(lugar))}`}`
     : `${icone('pin')}Procurando você…`;
   const f = $('folha');
   if (!sel) {
-    f.innerHTML = '<div class="alca"></div><div class="vazio">Escolha um ônibus no Início para ver a rota aqui.</div>';
+    f.innerHTML = '<div class="alca"></div><p class="vazio">Escolha um ônibus no Início para ver a rota aqui.</p>';
   } else {
     const { o, parada, base } = sel;
     const vIda = o.sentido === 'Ida';
+    const chave = chaveOnibus(o);
     const falta = Math.round((base - new Date()) / 60000);
-    const cont = falta >= 0 && falta < 24 * 60 ? `<div class="cont"><b>${falta < 60 ? falta : L.duracao(falta)}</b><small>${falta < 60 ? 'min' : ''}</small></div>` : '';
-    const tit = vIda ? `PRÓXIMO ÔNIBUS · PONTO ${esc((parada && parada.nome) || '').toUpperCase()}` : 'VOLTA · SAI DA MBRF';
+    const cont = falta >= 0 && falta < 24 * 60 ? `<div class="cont"><b>${falta < 60 ? falta : esc(L.duracao(falta))}</b>${falta < 60 ? '<small>min</small>' : ''}</div>` : '';
+    const tit = vIda ? (parada ? `Passa no ponto ${esc(parada.nome)}` : 'Porta a porta') : `Sai de ${esc(DEST())}`;
     const hora = vIda ? (parada && parada.min != null ? L.hhmm(parada.min) : o.saida) : o.saida;
-    const sub = vIda ? `${nomeDia(sel.data)} · ônibus das ${o.saida} · chega na MBRF ${o.chegada}`
-      : `${nomeDia(sel.data)} · ${parada ? `desça no ${esc(parada.nome)}${parada.min != null ? ` ~${L.hhmm(parada.min)}` : ''}` : 'porta a porta'}`;
+    const sub = vIda ? `${esc(cap(nomeDia(sel.data)))}. Ônibus das ${o.saida}, chega em ${esc(DEST())} às ${o.chegada}.`
+      : `${esc(cap(nomeDia(sel.data)))}. ${parada ? `Desça em ${esc(parada.nome)}${parada.min != null ? ` por volta de ${L.hhmm(parada.min)}` : ''}.` : 'Porta a porta.'}`;
+    const fav = S.favs.some((x) => x.chave === chave && x.parada === (parada ? parada.nome : null));
+    const jaTem = S.lembretes.some((l) => l.chave === chave && l.parada === (parada ? parada.nome : null) && l.base === base.toISOString());
     const outros = (S.resultado ? S.resultado.itens : []).filter((it) => !(chaveOnibus(it.o) === S.sel.chave && (it.parada ? it.parada.nome : null) === S.sel.parada));
     f.innerHTML = `<div class="alca"></div>
       <div class="grande"><div><small>${tit}</small><b class="hora">${hora}</b><div class="sub">${sub}</div></div>${cont}</div>
-      <div class="botoes">
-        <button class="btn google" data-acao="rota-google">${icone('rota')}<span>Ver o caminho no Google Maps<small>rota pelas ruas, no app do Google</small></span></button>
-        ${vIda && parada ? `<button class="btn claro" data-acao="ape">${icone('ape')}Ir a pé até o ponto</button>` : ''}
+      ${linhaVivo(o, parada)}${comunicadosDoOnibus(chave)}${o.nota ? `<p class="aviso">${esc(o.nota)}</p>` : ''}
+      <div class="acoes-mapa">
+        <button data-acao="avisar-sel" ${jaTem || falta < 0 ? 'disabled' : ''}>${icone(jaTem ? 'check' : 'sino')}<span>${jaTem ? 'Marcado' : 'Avisar'}</span></button>
+        <button data-acao="fav-sel" class="${fav ? 'on' : ''}" aria-pressed="${fav}">${icone('estrela', fav ? 'cheia' : '')}<span>${fav ? 'Salvo' : 'Salvar'}</span></button>
+        ${vIda && parada ? `<button data-acao="ape">${icone('ape')}<span>Ir a pé</span></button>` : ''}
+        <button data-acao="zap-sel">${icone('zap')}<span>WhatsApp</span></button>
       </div>
-      ${linhaVivo(sel.o, sel.parada)}
-      ${blocoPonto(sel, lugar)}
+      <button class="btn google" data-acao="rota-google">${icone('rota')}<span>Ver o caminho no Google Maps<small>rota pelas ruas, no app do Google</small></span></button>
       ${blocoSinal(sel)}
+      ${blocoPonto(sel, lugar)}
       ${blocoReal(sel)}
-      ${Sinal.ATIVO ? `<button class="link" data-acao="er-onibus">⚠️ Reportar erro neste ônibus</button>` : ''}
-      ${outros.length ? `<h3>Outros horários</h3>${outros.map((it) => `<button class="linha-hor" data-acao="trocar" data-i="${S.resultado.itens.indexOf(it)}"><span>${it.o.sentido === 'Ida' ? `Passa <b>~${it.parada && it.parada.min != null ? L.hhmm(it.parada.min) : it.o.saida}</b> no ${esc(it.parada ? it.parada.nome : 'seu ponto')}` : `Sai <b>${it.o.saida}</b> · desce no ${esc(it.parada ? it.parada.nome : 'porta a porta')}`}</span><small>${it.o.sentido === 'Ida' ? `chega ${it.o.chegada}` : it.o.chegada ? `fim ${it.o.chegada}` : ''}</small></button>`).join('')}` : ''}
-      <p class="mini">${sel.o.caminho ? 'A linha turquesa é o caminho real do ônibus, gravado por um colega na viagem.' : 'Os círculos são os pontos da rota. A linha do caminho aparece quando um colega compartilhar a viagem e o administrador aprovar; até lá, veja o caminho no Google Maps (botão acima).'} Horário no ponto é estimado.</p>`;
+      ${outros.length ? `<section class="bloco"><h3>Outros horários</h3>${outros.map((it) => `<button class="linha-hor" data-acao="trocar" data-i="${S.resultado.itens.indexOf(it)}"><span>${it.o.sentido === 'Ida' ? `Passa <b>${it.parada && it.parada.min != null ? L.hhmm(it.parada.min) : it.o.saida}</b> no ${esc(it.parada ? it.parada.nome : 'seu ponto')}` : `Sai <b>${it.o.saida}</b>, desce no ${esc(it.parada ? it.parada.nome : 'porta a porta')}`}</span><small>${it.o.sentido === 'Ida' ? `chega ${it.o.chegada}` : it.o.chegada ? `fim ${it.o.chegada}` : ''}</small></button>`).join('')}</section>` : ''}
+      ${Sinal.ATIVO && liga('reportar') ? `<section class="bloco"><button class="link" data-acao="er-onibus">${icone('alerta')}Reportar um erro neste ônibus</button></section>` : ''}
+      <p class="mini">${o.caminho ? 'A linha turquesa é o caminho real do ônibus, gravado por um colega na viagem.' : 'Os círculos são os pontos da rota. A linha do caminho aparece quando um colega compartilha a viagem e o administrador aprova; até lá, veja o caminho no Google Maps.'} A hora no ponto é estimada.</p>`;
   }
   renderNotaMapa();
   desenharRota();
@@ -464,14 +673,14 @@ function blocoPonto(sel, lugar) {
   const chips = lista.map((p) => {
     const on = sel.parada && p.nome === sel.parada.nome;
     const sug = auto && auto.p.nome === p.nome;
-    return `<button class="${on ? 'on' : ''}" data-acao="ponto-onibus" data-nome="${esc(p.nome)}">${esc(p.nome)}${sug ? ' · sugerido' : ''}${p.min != null ? ` <small>~${L.hhmm(p.min)}</small>` : ''}</button>`;
+    return `<button class="${on ? 'on' : ''}" data-acao="ponto-onibus" data-nome="${esc(p.nome)}" aria-pressed="${!!on}">${on ? icone('check') : ''}${esc(p.nome)}${sug ? ' (sugerido)' : ''}${p.min != null ? ` <small>${L.hhmm(p.min)}</small>` : ''}</button>`;
   }).join('');
-  return `${it ? dicaPonto(it, true) : ''}
-    <h3>Onde eu ${ida ? 'pego' : 'desço d'}${ida ? ' ' : ''}este ônibus</h3>
+  return `<section class="bloco">${it ? dicaPonto(it, true) : ''}
+    <h3>${ida ? 'Onde eu pego este ônibus' : 'Onde eu desço'}</h3>
     <div class="ped">${chips}<button data-acao="ponto-mapa">${icone('pin')}Marcar no mapa</button></div>
     <p class="mini">${S.paradaOnibus[chave] ? `Escolhido por você, só para o ônibus das ${sel.o.saida}. <button class="link" data-acao="ponto-auto">Voltar ao sugerido</button>` : `Fica salvo só para o ônibus das ${sel.o.saida}. Os outros continuam com o ponto deles.`}</p>
-    ${ida && Sinal.ATIVO ? `<button class="btn claro largo" data-acao="aguardando">🙋 Estou aguardando no ponto</button>
-    <p class="mini">Manda onde você está esperando. Se o ponto do app estiver fora do lugar (até 100 m), o administrador confere e corrige para todos.</p>` : ''}`;
+    ${ida && Sinal.ATIVO && liga('aguardando') ? `<button class="btn claro largo" data-acao="aguardando">🙋 Estou aguardando no ponto</button>
+    <p class="mini">Manda onde você está esperando. Se o ponto do app estiver fora do lugar (até 100 m), o administrador confere e corrige para todos.</p>` : ''}</section>`;
 }
 // "Estou aguardando no ponto": manda a localização como sugestão de posição do ponto mais perto (até 100 m)
 async function enviarAguardando() {
@@ -521,7 +730,7 @@ function abrirEscolha(chave = null, modo = null, lugar = null) {
   S.escolhendoChave = chave;
   S.escolhaModo = modo || (chave ? 'onibus' : 'minha');
   $('folha').dataset.modo = '';
-  if (S.escolhaModo === 'casa' || S.escolhaModo === 'ponto') {
+  if (S.escolhaModo === 'casa' || S.escolhaModo === 'ponto' || S.escolhaModo === 'destino') {
     S.mpLugar = lugar || S.gps || null;
     fecharAjustes(); $('admin').hidden = true;
     irPara('mapa');
@@ -544,7 +753,7 @@ function abrirEscolha(chave = null, modo = null, lugar = null) {
   });
 }
 function sairEscolha() {
-  const voltarAdmin = S.escolhaModo === 'ponto';
+  const voltarAdmin = S.escolhaModo === 'ponto' || S.escolhaModo === 'destino';
   $('folha').dataset.modo = ''; S.escolhendo = false; S.escolhendoChave = null; S.escolhaModo = null;
   if (voltarAdmin) setTimeout(() => abrirAdmin(), 0); document.body.classList.remove('escolhendo'); soltarMapa(); renderMapa(); }
 function soltarMapa() { folgaMapa = -1; if (S.mapa && S.mapaPronto) S.mapa.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); }
@@ -552,6 +761,7 @@ function renderFolhaEscolha() {
   if (!S.escolhendo) return;
   if (S.escolhaModo === 'casa') { renderFolhaCasa(); return; }
   if (S.escolhaModo === 'ponto') { renderFolhaPontoAdmin(); return; }
+  if (S.escolhaModo === 'destino') { renderFolhaDestino(); return; }
   if (S.escolhendoChave) { renderFolhaEscolhaOnibus(); return; }
   const f = $('folha');
   const c = centroEscolha();
@@ -560,15 +770,15 @@ function renderFolhaEscolha() {
   const doTurno = new Set([turno.ida, turno.volta].filter(Boolean).map((x) => x.o));
   let info;
   if (!c) info = '<div class="vazio">Não consegui o mapa nem sua localização. Toque em "Usar onde estou agora" quando estiver na parada.</div>';
-  else if (!lista.length) info = `<div class="faixa facultativo">Nenhum ônibus passa a até ${Math.round(L.MAX_KM_MINHA_PARADA * 1000)} m daqui. Arraste o mapa para perto das linhas vermelhas.</div>`;
+  else if (!lista.length) info = `<div class="faixa facultativo">Nenhum ônibus passa a até ${Math.round(L.MAX_KM_MINHA_PARADA * 1000)} m daqui. Arraste o mapa para perto de um ponto.</div>`;
   else {
     const mp = lista.reduce((a, b) => (b.km < a.km ? b : a));
-    const nomeP = (p) => (p.brf ? 'MBRF' : p.nome);
-    info = `<p class="mini">A ${Math.round(mp.km * 1000)} m da rota · entre ${esc(nomeP(mp.a))} e ${esc(nomeP(mp.b))}</p>
+    const nomeP = (p) => (p.brf ? DEST() : p.nome);
+    info = `<p class="mini">A ${Math.round(mp.km * 1000)} m da rota, entre ${esc(nomeP(mp.a))} e ${esc(nomeP(mp.b))}.</p>
       <p class="mini"><b>Ônibus que passam aqui (hora estimada):</b></p>
       ${[...lista].sort((x, y) => doTurno.has(y.o) - doTurno.has(x.o)).slice(0, 10).map((x) => {
         const ida = x.o.sentido === 'Ida', on = doTurno.has(x.o);
-        return `<div class="det ${on ? 'on' : ''}"><span class="h">~${x.min != null ? L.hhmm(x.min) : '--'}</span><div>${ida ? 'Ida' : 'Volta'} das <b>${x.o.saida}</b>${ida ? ` · chega na MBRF ${x.o.chegada}` : ' · sai da MBRF'}<br><small class="mini">${L.diasTexto(x.o)}${on ? ' · <b>combina com seu turno</b>' : ''}</small></div></div>`;
+        return `<div class="det ${on ? 'on' : ''}"><span class="h">~${x.min != null ? L.hhmm(x.min) : '--'}</span><div>${ida ? 'Ida' : 'Volta'} das <b>${x.o.saida}</b>${ida ? `, chega em ${esc(DEST())} ${x.o.chegada}` : `, sai de ${esc(DEST())}`}<br><small class="mini">${L.diasTexto(x.o)}${on ? ' · <b>combina com seu turno</b>' : ''}</small></div></div>`;
       }).join('')}${lista.length > 10 ? `<p class="mini">e mais ${lista.length - 10}.</p>` : ''}`;
   }
   const nomeBotao = turno.ida || turno.volta
@@ -581,8 +791,8 @@ function renderFolhaEscolha() {
   `${info}
     <div class="botoes"><button class="btn vermelho" data-acao="mp-salvar" ${lista.length ? '' : 'disabled'}>${esc(nomeBotao)}</button></div>`,
   `<div class="botoes"><button class="btn claro" data-acao="mp-cancelar">Cancelar</button>${S.minha ? '<button class="btn claro" data-acao="mp-apagar">Apagar minha parada</button>' : ''}</div>
-    ${!S.turno ? '<p class="mini">Salve seu turno em Ajustes para o app escolher sozinho o ônibus certo.</p>' : ''}
-    <p class="mini">A hora é estimada pela distância entre os pontos, e a rota é a linha reta entre eles (como no mapa). Confira no primeiro dia.</p>`);
+    ${!S.turno ? '<p class="mini">Salve seu turno no Perfil para o app escolher sozinho o ônibus certo.</p>' : ''}
+    <p class="mini">A hora é estimada pela distância entre os pontos. Confira no primeiro dia.</p>`);
 }
 // Monta a folha do "escolher parada". Se ela já está na tela, troca só a parte que muda (#mp-din):
 // recriar o campo do nome fecharia o teclado (o mapa se mexe quando o teclado abre e redesenha a folha).
@@ -613,7 +823,7 @@ async function salvarCasaNoMapa() {
   await pref.set('casa', S.casa);
   sairEscolha();
   if (S.sentido === 'Volta') S.origem = 'casa';
-  irPara('favoritos'); renderTudo();
+  irPara('perfil'); renderTudo();
   toast(`Minha casa salva perto de ${perto(S.casa)}.`);
 }
 // Parada própria de UM ônibus.
@@ -624,7 +834,7 @@ function renderFolhaEscolhaOnibus() {
   const c = centroEscolha();
   const r = o && c ? L.lugarNaRota(o, S.dadosBase, c) : null;
   const ok = r && r.km <= L.MAX_KM_MINHA_PARADA;
-  const nomeP = (p) => (p.brf ? 'MBRF' : p.nome);
+  const nomeP = (p) => (p.brf ? DEST() : p.nome);
   const info = !o ? '<div class="vazio">Ônibus não encontrado.</div>'
     : !c ? '<div class="vazio">Não consegui o mapa nem sua localização.</div>'
     : ok ? `<div class="det on"><span class="h">~${r.min != null ? L.hhmm(r.min) : '--'}</span><div>${o.sentido === 'Ida' ? 'Passa aqui' : 'Chega aqui'} · a ${Math.round(r.km * 1000)} m da rota<br><small class="mini">entre ${esc(nomeP(r.a))} e ${esc(nomeP(r.b))}</small></div></div>`
@@ -753,18 +963,25 @@ function blocoSinal(sel) {
   }
   const sinais = S.sinais.filter((x) => x.chave === chave && x.dia === hojeChave()).sort((a, b) => b.quando - a.quando);
   const rodando = onibusRodandoAgora(sel.o);
-  return `<h3>Sinal de chegada</h3>
-    <label class="troca vou"><input type="checkbox" data-acao="vou" ${vou ? 'checked' : ''}><span><b>Vou pegar este ônibus</b><br><small>Recebo os sinais de chegada dele${typeof cont === 'number' ? ` · ${cont} ${cont === 1 ? 'colega marcou' : 'colegas marcaram'}` : ''}</small></span></label>
-    ${vou ? `<button class="btn chat" data-acao="chat-abrir">💬 Chat do ônibus${typeof cont === 'number' ? ` · ${cont} ${cont === 1 ? 'pessoa' : 'pessoas'}` : ''}${naoLidas(chave) ? ` · <b>${naoLidas(chave)} nova${naoLidas(chave) > 1 ? 's' : ''}</b>` : ''}</button>` : '<p class="mini">Marque "Vou pegar" para entrar no chat deste ônibus.</p>'}
-    ${rodando ? `${estouNele(chave) ? '' : '<button class="btn chegou azul2" data-acao="embarquei">🚌 Estou no ônibus</button>'}
-      <button class="btn chegou" data-acao="chegou">⏱ Chegou! (estou no ponto)</button>
-      <p class="mini">Toque quando o ônibus parar no seu ponto${sel.parada ? ` (${esc(sel.parada.nome)})` : ''}. Grava a hora e avisa quem marcou "Vou pegar". Só vale perto do ponto.</p>
-      <button class="btn sinal" data-acao="sinalizar">📣 Sinalizar onde ele está</button>
-      <p class="mini">De dentro do ônibus, em qualquer ponto do caminho. Usa sua localização só neste toque${S.nome ? '' : '; você aparece como "um colega" (seu nome fica em Ajustes)'}.</p>`
-      : '<p class="mini">Os botões "Chegou!" e "Sinalizar" aparecem no horário em que este ônibus está rodando.</p>'}
-    ${sinais.length ? `<div class="feed"><b>Sinais de hoje</b>${sinais.slice(0, 6).map((x) => `<div>${hhmmDe(x.quando)} · ${esc(x.ponto)} — ${esc(x.uid === S.meuUid ? 'você' : x.nome || 'um colega')}</div>`).join('')}</div>` : ''}
-    ${S.sinalErro ? '<p class="mini">Não consegui falar com o servidor dos sinais agora (sem internet?).</p>' : ''}
-    <p class="mini">Os sinais chegam com o Rotas Mr aberto ou em segundo plano. Com o app fechado, ainda não chegam.</p>`;
+  const nn = naoLidas(chave);
+  const quem = typeof cont === 'number' ? `${plural(cont, 'colega marcou', 'colegas marcaram')}. ` : '';
+  const agora = [
+    liga('aoVivo') && !estouNele(chave) ? '<button class="btn azul" data-acao="embarquei">🚌 Estou no ônibus</button>' : '',
+    liga('chegou') ? '<button class="btn chegou" data-acao="chegou">⏱ Chegou! (estou no ponto)</button>' : '',
+    liga('sinalizar') ? '<button class="btn sinal" data-acao="sinalizar">📣 Sinalizar onde ele está</button>' : '',
+  ].filter(Boolean);
+  const explica = [
+    liga('chegou') ? `"Chegou!" grava a hora em que ele parou no seu ponto${sel.parada ? ` (${esc(sel.parada.nome)})` : ''} e avisa quem vai pegar.` : '',
+    liga('sinalizar') ? `"Sinalizar" vale de dentro do ônibus${S.nome ? '' : '; você aparece como "um colega" (seu nome fica no Perfil)'}.` : '',
+  ].filter(Boolean).join(' ');
+  return `<section class="bloco"><h3>Com os colegas</h3>
+    <label class="troca vou"><input type="checkbox" data-acao="vou" ${vou ? 'checked' : ''}><span><b>Vou pegar este ônibus</b><small>${quem}Recebo os avisos de onde ele está${liga('chat') ? ' e entro no chat dele' : ''}.</small></span></label>
+    ${vou && liga('chat') ? `<button class="btn chat" data-acao="chat-abrir">${icone('chat')}Chat do ônibus${nn ? ` <span class="badge">${nn}</span>` : ''}</button>` : ''}
+    ${agora.length ? (rodando ? `<div class="rodando">${agora.join('')}${explica ? `<p class="mini">${explica}</p>` : ''}</div>`
+      : `<p class="mini">${liga('aoVivo') ? '"Estou no ônibus", ' : ''}${[liga('chegou') && '"Chegou!"', liga('sinalizar') && '"Sinalizar"'].filter(Boolean).join(' e ')} aparece${agora.length > 1 ? 'm' : ''} no horário em que ele está rodando.</p>`) : ''}
+    ${sinais.length ? `<div class="feed"><b>Sinais de hoje</b>${sinais.slice(0, 6).map((x) => `<div>${hhmmDe(x.quando)}: ${esc(x.ponto)}, por ${esc(x.uid === S.meuUid ? 'você' : x.nome || 'um colega')}</div>`).join('')}</div>` : ''}
+    ${S.sinalErro ? '<p class="mini">Sem conexão com o servidor agora (sem internet?).</p>' : ''}
+    <p class="mini">Os sinais chegam com o app aberto ou em segundo plano. Com o app fechado, ainda não chegam.</p></section>`;
 }
 function ultimoSinalDe(chave) {
   return S.sinais.filter((x) => x.chave === chave && x.dia === hojeChave()).sort((a, b) => b.quando - a.quando)[0] || null;
@@ -813,7 +1030,7 @@ async function sinalizar() {
   if (!r || r.km > 0.4) { toast(`Você está a ${r ? L.distTexto(r.km).split(' ·')[0] : '?'} da rota deste ônibus. O sinal só vale de dentro dele.`); return; }
   let maisPerto = null;
   for (const p of r.paradas) { const d = L.km(g, p); if (!maisPerto || d < maisPerto.d) maisPerto = { p, d }; }
-  const nomeP = maisPerto.p.brf ? 'MBRF' : maisPerto.p.nome;
+  const nomeP = maisPerto.p.brf ? DEST() : maisPerto.p.nome;
   const ponto = maisPerto.d <= 0.15 ? `no ${nomeP}` : `perto de ${nomeP}`;
   try {
     await Sinal.enviar({ chave: chaveOnibus(sel.o), dia: hojeChave(), ponto, lat: g.lat, lng: g.lng, nome: S.nome });
@@ -848,7 +1065,7 @@ async function chegou() {
 }
 // Horário real (mediana dos "Chegou" dos últimos 30 dias) por ponto deste ônibus.
 function blocoReal(sel) {
-  if (!Sinal.ATIVO || !sel) return '';
+  if (!Sinal.ATIVO || !sel || !liga('chegou')) return '';
   const chave = chaveOnibus(sel.o);
   const c = S.regs[chave];
   if (!c || Date.now() - c.quando > 10 * 60000) {
@@ -858,7 +1075,7 @@ function blocoReal(sel) {
         .then((lista) => { S.regs[chave] = { lista, quando: Date.now() }; if (S.aba === 'mapa' && !S.escolhendo) renderMapa(); })
         .catch(() => { S.regs[chave] = { lista: c && c.lista, quando: Date.now(), erro: true }; });
     }
-    if (!c || !c.lista) return '<h3>Quando ele chega de verdade</h3><p class="mini">Carregando os registros dos colegas…</p>';
+    if (!c || !c.lista) return '<section class="bloco"><h3>Quando ele chega de verdade</h3><p class="mini">Carregando os registros dos colegas…</p></section>';
   }
   const lista = c.lista || [];
   const porPonto = new Map();
@@ -871,8 +1088,8 @@ function blocoReal(sel) {
         ? `Varia de ${L.hhmm(h.min)} a ${L.hhmm(h.max)}.${p.min != null ? ` A planilha estima ~${L.hhmm(p.min)}.` : ''}${h.fora ? ` ${h.fora} fora do padrão ignorado(s).` : ''}`
         : 'Mostra o horário a partir de 3 registros.'}</small></div></div>`;
   }).join('');
-  return `<h3>Quando ele chega de verdade</h3>${linhas || '<p class="mini">Ainda sem registros. Quando o ônibus parar no seu ponto, toque em <b>Chegou!</b>: com 3 registros o app mostra o horário real.</p>'}
-    <p class="mini">Últimos 30 dias, pelo "Chegou!" dos colegas.</p>`;
+  return `<section class="bloco"><h3>Quando ele chega de verdade</h3>${linhas || '<p class="mini">Ainda sem registros. Quando o ônibus parar no seu ponto, toque em <b>Chegou!</b>: com 3 registros o app mostra o horário real.</p>'}
+    <p class="mini">Últimos 30 dias, pelo "Chegou!" dos colegas.</p></section>`;
 }
 async function alternarVou(chave, ligar) {
   S.vou = ligar ? [...new Set([...S.vou, chave])] : S.vou.filter((k) => k !== chave);
@@ -882,7 +1099,7 @@ async function alternarVou(chave, ligar) {
   try {
     await Sinal.salvarVou(S.vou);
     S.contagem[chave] = await Sinal.contar(chave);
-    toast(ligar ? 'Pronto: você recebe os sinais e entra no chat deste ônibus.' : 'Você saiu deste ônibus (sinais e chat).');
+    toast(ligar ? `Pronto: você recebe os sinais${liga('chat') ? ' e entra no chat' : ''} deste ônibus.` : `Você saiu deste ônibus (sinais${liga('chat') ? ' e chat' : ''}).`);
   } catch { toast('Sem internet: salvo no celular, envio quando voltar.'); }
   reouvir(); reouvirChat(); renderMapa();
 }
@@ -901,7 +1118,7 @@ async function permissaoAvisos() {
   try {
     let p = await LocalNotifications.checkPermissions();
     if (p.display !== 'granted') p = await LocalNotifications.requestPermissions();
-    if (p.display !== 'granted') { toast('Permita as notificações do Rotas Mr para receber os avisos.'); return false; }
+    if (p.display !== 'granted') { toast(`Permita as notificações do ${NOME_APP} para receber os avisos.`); return false; }
     return true;
   } catch { return true; }
 }
@@ -909,12 +1126,12 @@ function textoAviso(o, parada, antes) {
   if (o.sentido === 'Ida') {
     return {
       title: `🚌 Ônibus das ${o.saida} em ${antes} min`,
-      body: `Passa no ponto ${parada ? parada.nome : ''}${parada && parada.min != null ? ` por volta das ${L.hhmm(parada.min)}` : ''}. Chega na MBRF ${o.chegada}.`,
+      body: `Passa no ponto ${parada ? parada.nome : ''}${parada && parada.min != null ? ` por volta das ${L.hhmm(parada.min)}` : ''}. Chega em ${DEST()} às ${o.chegada}.`,
     };
   }
   return {
     title: `🚌 Volta das ${o.saida} em ${antes} min`,
-    body: `Sai da MBRF às ${o.saida}.${parada ? ` Desça no ${parada.nome}${parada.min != null ? ` (~${L.hhmm(parada.min)})` : ''}.` : ' Porta a porta.'}`,
+    body: `Sai de ${DEST()} às ${o.saida}.${parada ? ` Desça no ${parada.nome}${parada.min != null ? ` (~${L.hhmm(parada.min)})` : ''}.` : ' Porta a porta.'}`,
   };
 }
 const canal = () => (NATIVO && S.cfg.som && S.cfg.som.canal) || 'onibus';
@@ -967,8 +1184,8 @@ async function avisarUmaVez(sel) {
   await agendar([item]);
   S.lembretes = S.lembretes.filter((l) => !(l.chave === item.chave && l.parada === item.parada && l.base === item.base)).concat(item);
   await pref.set('lembretes', S.lembretes);
-  toast(NATIVO ? `Aviso marcado: ${quandoTexto(quando)}.` : `Aviso marcado: ${quandoTexto(quando)}. No iPhone ele só aparece com o Rotas Mr aberto na tela.`);
-  if (S.exato === 'denied') toast('Para o aviso sair na hora certa, permita "Alarmes e lembretes" para o Rotas Mr.');
+  toast(NATIVO ? `Aviso marcado: ${quandoTexto(quando)}.` : `Aviso marcado: ${quandoTexto(quando)}. No iPhone ele só aparece com o ${NOME_APP} aberto na tela.`);
+  if (S.exato === 'denied') toast(`Para o aviso sair na hora certa, permita "Alarmes e lembretes" para o ${NOME_APP}.`);
   renderLembretes();
 }
 async function cancelarIds(ids) {
@@ -1031,70 +1248,110 @@ function renderLembretes() {
     if (p) { S.sel = { chave: p.chave, parada: p.parada, data: L.soDia(p.base) }; alvo = itemSelecionado(); }
   }
   const agora = new Date();
-  let hero, linha = '', botoes = '';
+  let proximo;
   if (alvo) {
     const { o, parada, base, paradas } = alvo;
     const ida = o.sentido === 'Ida';
+    const chave = chaveOnibus(o);
     const falta = Math.round((base - agora) / 60000);
-    const grande = falta >= 0 && falta < 24 * 60 ? `${falta < 60 ? falta : L.duracao(falta)}<span>${falta < 60 ? ' min' : ''}</span>` : `<span class="dia">${esc(nomeDia(alvo.data))}</span>`;
-    hero = `<h1>${ida ? 'Seu ônibus passa em' : 'Sua volta sai em'}</h1>
-      <div class="k"><div class="num">${falta < 0 ? '<span class="dia">já passou</span>' : grande}</div>
-      <div class="info">${ida ? `Ponto <b>${esc(parada ? parada.nome : '')}</b> · ${parada && parada.min != null ? L.hhmm(parada.min) : o.saida}<br>Ônibus das ${o.saida} · chega na MBRF ${o.chegada}` : `Sai da MBRF às <b>${o.saida}</b><br>${parada ? `Desça no ${esc(parada.nome)}${parada.min != null ? ` ~${L.hhmm(parada.min)}` : ''}` : 'Porta a porta'}`}</div></div>`;
-    const jaTem = S.lembretes.some((l) => l.chave === chaveOnibus(o) && l.parada === (parada ? parada.nome : null) && l.base === base.toISOString());
-    const fav = S.favs.find((f) => f.chave === chaveOnibus(o) && f.parada === (parada ? parada.nome : null));
-    botoes = `<button class="btn vermelho" data-acao="avisar-sel" ${jaTem || falta < 0 ? 'disabled' : ''}>${icone('sino')}${jaTem ? `Aviso marcado (${S.cfg.aviso} min antes)` : `Me avisar ${S.cfg.aviso} min antes`}</button>
-      <button class="btn contorno" data-acao="todo-dia">${fav && fav.avisar ? 'Avisando todo dia que ele roda ✓' : 'Avisar todo dia que ele roda'}</button>`;
-    const us = ultimoSinalDe(chaveOnibus(o));
-    const marca = (p) => (us && us.ponto.endsWith(p.brf ? 'MBRF' : p.nome) ? ` <b class="sinalizado">✓ ${hhmmDe(us.quando)}</b>` : '');
-    linha = `${us ? `<div class="feed">Último sinal: <b>${esc(us.ponto)}</b> às ${hhmmDe(us.quando)} (${esc(us.uid === S.meuUid ? 'você' : us.nome || 'um colega')})</div>` : ''}<div class="k linha-tempo">${paradas.map((p) => `<div class="st ${parada && p.nome === parada.nome ? 'me' : ''} ${p.brf ? 'brf' : ''}"><span class="h">${p.min != null ? L.hhmm(p.min) : '—'}</span><i></i><span>${esc(p.nome)}${marca(p)}</span></div>`).join('')}</div>`;
+    const num = falta < 0 ? `<span class="hora-grande passou">${hhmmDe(base)}</span>`
+      : falta < 24 * 60 ? `<span class="hora-grande">${falta < 60 ? `${falta}<small>min</small>` : esc(L.duracao(falta))}</span><span class="letreiro-sub">às ${hhmmDe(base)}</span>`
+        : `<span class="hora-grande menor">${esc(cap(nomeDia(alvo.data)))}</span><span class="letreiro-sub">às ${hhmmDe(base)}</span>`;
+    const jaTem = S.lembretes.some((l) => l.chave === chave && l.parada === (parada ? parada.nome : null) && l.base === base.toISOString());
+    const fav = S.favs.find((x) => x.chave === chave && x.parada === (parada ? parada.nome : null));
+    const us = ultimoSinalDe(chave);
+    const marca = (p) => (us && us.ponto.endsWith(p.brf ? DEST() : p.nome) ? ` <b class="sinalizado">✓ ${hhmmDe(us.quando)}</b>` : '');
+    proximo = `<div class="cartao-noite prox">
+        <p class="prox-tit">${falta < 0 ? (ida ? 'Já passou às' : 'Já saiu às') : ida ? 'Seu ônibus passa em' : 'Sua volta sai em'}</p>
+        <div class="letreiro">${num}</div>
+        <p class="prox-onde">${ida ? `no ponto <b>${esc(parada ? parada.nome : '')}</b>` : parada ? `desça em <b>${esc(parada.nome)}</b>${parada.min != null ? ` por volta de ${L.hhmm(parada.min)}` : ''}` : 'porta a porta'}</p>
+        <p class="prox-linha">${ida ? `Ônibus das ${o.saida}, chega em ${esc(DEST())} às ${o.chegada}` : `Sai de ${esc(DEST())} às ${o.saida}`}</p>
+        ${comunicadosDoOnibus(chave)}
+        <div class="prox-bt">
+          <button class="btn turq" data-acao="avisar-sel" ${jaTem || falta < 0 ? 'disabled' : ''}>${icone(jaTem ? 'check' : 'sino')}${jaTem ? 'Aviso marcado' : `Avisar ${S.cfg.aviso} min antes`}</button>
+          <button class="btn fantasma" data-acao="todo-dia" aria-pressed="${!!(fav && fav.avisar)}">${fav && fav.avisar ? `${icone('check')}Avisa todo dia` : 'Avisar todo dia'}</button>
+        </div></div>
+      ${us ? `<div class="feed">Último sinal: <b>${esc(us.ponto)}</b> às ${hhmmDe(us.quando)}, por ${esc(us.uid === S.meuUid ? 'você' : us.nome || 'um colega')}.</div>` : ''}
+      <div class="linha-tempo" aria-label="Pontos da rota">${paradas.map((p) => `<div class="st ${parada && p.nome === parada.nome ? 'me' : ''} ${p.brf ? 'brf' : ''}"><span class="h">${p.min != null ? L.hhmm(p.min) : '—'}</span><i></i><span>${esc(p.nome)}${marca(p)}</span></div>`).join('')}</div>`;
   } else {
-    hero = '<h1>Nenhum aviso marcado</h1><div class="k"><div class="info">No Início, toque em <b>Avisar</b> num ônibus. Ou salve um favorito e ligue "avisar todo dia".</div></div>';
+    proximo = '<p class="vazio">Nenhum lembrete ainda. No Início, toque em <b>Avisar</b> no seu ônibus, ou ligue <b>Avisar todo dia</b> nos seus ônibus do Perfil.</p>';
   }
   const ativos = [];
   for (const l of S.lembretes.filter((x) => new Date(x.base) > agora).sort((a, b) => new Date(a.base) - new Date(b.base))) {
     const o = acharOnibus(l.chave);
-    if (o) ativos.push(`<div class="lem"><div><b>${o.sentido === 'Ida' ? `Ônibus das ${o.saida}` : `Volta das ${o.saida}`}</b><small>${esc(l.parada || 'porta a porta')} · aviso ${esc(quandoTexto(new Date(l.quando)))}</small></div><button class="ic-btn" data-acao="apagar-lem" data-nid="${l.nid}" aria-label="Apagar aviso">${icone('lixo')}</button></div>`);
+    if (o) ativos.push(`<div class="lem"><div><b>${o.sentido === 'Ida' ? `Ônibus das ${o.saida}` : `Volta das ${o.saida}`}</b><small>${esc(l.parada || 'Porta a porta')}. Aviso ${esc(quandoTexto(new Date(l.quando)))}.</small></div><button class="ic-btn" data-acao="apagar-lem" data-nid="${l.nid}" aria-label="Apagar aviso">${icone('lixo')}</button></div>`);
   }
-  for (const f of S.favs.filter((x) => x.avisar)) {
-    const p = proximoDoFavorito(f);
-    if (p) ativos.push(`<div class="lem"><div><b>${p.o.sentido === 'Ida' ? `Ônibus das ${p.o.saida}` : `Volta das ${p.o.saida}`} · todo dia</b><small>${esc(f.parada || 'porta a porta')} · próximo ${p.base ? esc(quandoTexto(p.base)) : '—'}</small></div><button class="ic-btn" data-acao="parar-fav" data-chave="${esc(f.chave)}" data-parada="${esc(f.parada || '')}" aria-label="Parar aviso diário">${icone('lixo')}</button></div>`);
+  for (const fv of S.favs.filter((x) => x.avisar)) {
+    const p = proximoDoFavorito(fv);
+    if (p) ativos.push(`<div class="lem"><div><b>${p.o.sentido === 'Ida' ? `Ônibus das ${p.o.saida}` : `Volta das ${p.o.saida}`}, todo dia</b><small>${esc(fv.parada || 'Porta a porta')}. Próximo ${p.base ? esc(quandoTexto(p.base)) : 'sem data'}.</small></div><button class="ic-btn" data-acao="parar-fav" data-chave="${esc(fv.chave)}" data-parada="${esc(fv.parada || '')}" aria-label="Parar aviso diário">${icone('lixo')}</button></div>`);
   }
-  el.innerHTML = `<div class="hero"><div class="hero-in"><img src="img/marca.png" class="logo" alt="">${hero}</div></div>
-    <div class="corpo">${botoes ? `<div class="btns">${botoes}</div>` : ''}${linha}
-    <h2>Avisos marcados</h2>${ativos.length ? ativos.join('') : '<p class="mini">Nenhum aviso marcado.</p>'}
-    ${S.exato === 'denied' ? '<div class="faixa facultativo">Para o aviso sair na hora certa, permita "Alarmes e lembretes". <button class="link" data-acao="exato">Abrir permissão</button></div>' : ''}
-    <button class="link claro" data-acao="testar">Testar aviso agora</button></div>`;
+  const coms = ativosCom();
+  el.innerHTML = `<header class="topo-aba"><h1>Avisos</h1><p>Comunicados do administrador e os lembretes do seu ônibus.</p></header>
+    <h2 class="sec">Comunicados</h2>
+    ${coms.length ? coms.map((c) => cartaoComunicado(c)).join('') : '<p class="vazio">Nenhum comunicado agora. Quando houver atraso, feriado ou mudança de rota, o aviso aparece aqui.</p>'}
+    <h2 class="sec">Seu ônibus</h2>${proximo}
+    <h2 class="sec">Lembretes marcados</h2>
+    ${ativos.length ? `<div class="lista-lem">${ativos.join('')}</div>` : '<p class="vazio">Nenhum lembrete marcado.</p>'}
+    ${S.exato === 'denied' ? '<div class="faixa facultativo" style="margin-top:12px">Para o aviso sair na hora certa, permita "Alarmes e lembretes". <button class="link" data-acao="exato">Abrir permissão</button></div>' : ''}
+    <div class="btns"><button class="btn claro" data-acao="testar">${icone('sino')}Testar o aviso agora</button></div>`;
+  marcarComunicadosVistos();
 }
 
-// ---------------------------------------------------------------- Favoritos
-function renderFavoritos() {
-  const el = $('favoritos');
-  if (!S.dados) return;
-  const casa = S.casa ? `Salva perto de <b>${esc(perto(S.casa))}</b>` : 'Ainda não salva';
-  const turno = S.turno ? `Entrada ${esc(S.turno.entrada)} · saída ${esc(S.turno.saida)} · ${esc(L.folgasTexto(S.turno))}` : 'Ainda não salvo';
-  const minha = S.minha ? `<b>${esc(nomeMinha())}</b> · ${S.dados.onibus.filter((o) => o.paradas.includes(S.minha.nome)).length} ônibus passam nela` : 'Ainda não marcada';
-  const lista = S.favs.map((f, i) => {
-    const o = acharOnibus(f.chave);
-    if (!o) return `<article class="fav"><b>Ônibus que não existe mais na planilha</b><button class="link" data-acao="rem-fav" data-f="${i}">Remover</button></article>`;
-    const parada = L.paradasComHora(o, S.dados).find((p) => p.nome === f.parada) || null;
-    const p = proximoDoFavorito(f);
+// ---------------------------------------------------------------- Perfil (meus ônibus, lugares, turno e ajustes)
+function renderPerfil() {
+  const el = $('perfil');
+  if (!el || !S.dados) return;
+  const casa = S.casa ? `Perto de ${esc(perto(S.casa))}` : 'Ainda não salva';
+  const turno = S.turno ? `${esc(S.turno.entrada)} às ${esc(S.turno.saida)}, ${esc(L.folgasTexto(S.turno))}` : 'Ainda não salvo';
+  const nMinha = S.minha ? S.dados.onibus.filter((o) => o.paradas.includes(S.minha.nome)).length : 0;
+  const minha = S.minha ? `${esc(nomeMinha())}: ${plural(nMinha, 'ônibus passa', 'ônibus passam')} nela` : 'Ainda não marcada';
+  const item = (acao, ic, titulo, sub = '', extra = '') => `<button class="item" data-acao="${acao}"><span class="item-ic">${icone(ic)}</span><span class="item-tx"><b>${titulo}</b>${sub ? `<small>${sub}</small>` : ''}</span>${extra || '<span></span>'}<span class="seta">${icone('seta')}</span></button>`;
+  const favs = S.favs.map((fv, i) => {
+    const o = acharOnibus(fv.chave);
+    if (!o) return `<div class="fav-lin"><div class="op"><span class="op-h">—</span><span class="op-tx"><b>Ônibus que não existe mais</b><small>Ele saiu da lista de horários.</small></span><span></span></div>
+      <div class="fav-pe"><span></span><button class="link perigo" data-acao="rem-fav" data-f="${i}">Remover</button></div></div>`;
+    const parada = L.paradasComHora(o, S.dados).find((p) => p.nome === fv.parada) || null;
+    const p = proximoDoFavorito(fv);
     const ida = o.sentido === 'Ida';
-    return `<article class="fav">
-      <div class="t"><b>${ida ? 'Ida' : 'Volta'} · ${o.saida}</b><span class="tag">${L.diasTexto(o)}</span></div>
-      <div class="l1">${ida ? `Ponto <b>${esc(f.parada || '')}</b>${parada && parada.min != null ? ` · passa ~${L.hhmm(parada.min)}` : ''} · chega ${o.chegada}` : `Desce no <b>${esc(f.parada || 'porta a porta')}</b>${parada && parada.min != null ? ` ~${L.hhmm(parada.min)}` : ''}`}</div>
-      <div class="l2">Próximo: ${p && p.base ? esc(quandoTexto(p.base)) : 'sem dia nas próximas 2 semanas'}</div>
-      <label class="troca"><input type="checkbox" data-acao="fav-avisar" data-f="${i}" ${f.avisar ? 'checked' : ''}><span>Avisar todo dia que ele roda (${S.cfg.aviso} min antes)</span></label>
-      <div class="acoes"><button data-acao="fav-mapa" data-f="${i}">${icone('mapa')}Mapa</button><button data-acao="fav-zap" data-f="${i}">${icone('zap')}WhatsApp</button><button data-acao="rem-fav" data-f="${i}">${icone('lixo')}Remover</button></div>
-    </article>`;
+    const hora = ida && parada && parada.min != null ? L.hhmm(parada.min) : o.saida;
+    return `<div class="fav-lin">
+      <div class="op" data-acao="fav-mapa" data-f="${i}" role="button" tabindex="0"><span class="op-h">${hora}</span>
+        <span class="op-tx"><b>${ida ? `Ida das ${o.saida}` : `Volta das ${o.saida}`}</b><small>${ida ? `Ponto ${esc(fv.parada || '')}` : `Desce em ${esc(fv.parada || 'porta a porta')}`}, ${esc(L.diasTexto(o))}.</small><small>Próximo: ${p && p.base ? esc(quandoTexto(p.base)) : 'nenhum nas próximas 2 semanas'}.</small></span>
+        <span class="seta">${icone('seta')}</span></div>
+      <div class="fav-pe"><label class="chave"><input type="checkbox" data-acao="fav-avisar" data-f="${i}" ${fv.avisar ? 'checked' : ''}>Avisar todo dia</label>
+        <button class="ic-btn" data-acao="rem-fav" data-f="${i}" aria-label="Tirar dos meus ônibus">${icone('lixo')}</button></div></div>`;
   }).join('');
-  el.innerHTML = `<div class="cartao meus">
-      <div class="lin"><span>${icone('casa')}</span><div><b>Minha casa</b><small>${casa}</small></div><div class="dois"><button class="link" data-acao="casa-mapa">No mapa</button><button class="link" data-acao="salvar-casa">${S.casa ? 'Aqui agora' : 'Onde estou'}</button></div></div>
-      <div class="lin"><span>${icone('pin')}</span><div><b>Minha parada</b><small>${minha}</small></div><button class="link" data-acao="escolher-parada">${S.minha ? 'Mudar' : 'Marcar'}</button></div>
-      <div class="lin"><span>${icone('relogio')}</span><div><b>Meu turno</b><small>${turno}</small></div><button class="link" data-acao="ajustes">Editar</button></div>
+  const su = surdo();
+  const contato = S.conf && S.conf.textos && S.conf.textos.contato;
+  el.innerHTML = `<header class="topo-aba"><h1>${S.nome ? esc(S.nome) : 'Perfil'}</h1>
+      <p>${S.nome ? 'Seu nome aparece nos sinais e no chat.' : 'Coloque seu nome para os colegas saberem quem avisou.'} <button class="link" data-acao="perfil-nome">${S.nome ? 'Mudar o nome' : 'Colocar meu nome'}</button></p></header>
+    ${S.admin ? `<button class="item adm-entrada" data-acao="painel"><span class="item-ic">${icone('painel')}</span><span class="item-tx"><b>Administração</b><small>Comunicados, rotas, pessoas, chat e funções do app</small></span><span></span><span class="seta">${icone('seta')}</span></button>` : ''}
+    <h2 class="sec">Meus ônibus</h2>
+    ${favs || '<p class="vazio">Toque na estrela do seu ônibus no Início para ele aparecer aqui.</p>'}
+    <h2 class="sec">Turno e lugares</h2>
+    <div class="grupo">
+      ${item('perfil-turno', 'relogio', 'Meu turno', turno)}
+      ${item('casa-mapa', 'casa', 'Minha casa', casa)}
+      ${item('escolher-parada', 'pin', 'Minha parada', minha)}
     </div>
-    <h2 class="sec">Ônibus salvos</h2>
-    ${lista || '<div class="vazio">Toque em <b>Salvar</b> num ônibus do Início para ele aparecer aqui.</div>'}`;
+    <h2 class="sec">Ajustes</h2>
+    <div class="grupo">
+      ${item('perfil-avisos', 'sino', 'Avisos e som', `${S.cfg.aviso} min antes${NATIVO && S.cfg.som && S.cfg.som.titulo ? `, ${esc(S.cfg.som.titulo)}` : ''}`)}
+      ${item('perfil-busca', 'ape', 'Distância e horários', `Andar até ${String(S.cfg.maxKm).replace('.', ',')} km; chegar até ${L.duracao(S.cfg.janela)} antes`)}
+      ${item('perfil-acess', 'ouvido', 'Acessibilidade', su ? 'Aviso sem som ligado' : 'Aviso sem som: vibrar e piscar')}
+    </div>
+    <h2 class="sec">Ajuda</h2>
+    <div class="grupo">
+      ${item('tutorial', 'ajuda', 'Ver o tutorial de novo')}
+      ${Sinal.ATIVO && liga('reportar') ? item('er-abrir', 'alerta', 'Reportar um problema', S.errosPendentes.length ? `${plural(S.errosPendentes.length, 'relato esperando', 'relatos esperando')} internet` : 'Horário errado, ponto fora do lugar, sugestão') : ''}
+      ${contato ? item('falar-adm', 'zap', 'Falar com o administrador', 'Pelo WhatsApp') : ''}
+      ${item('zap-app', 'compartilhar', `Mandar o ${NOME_APP} para um colega`, 'Pelo WhatsApp')}
+    </div>
+    <h2 class="sec">Sobre</h2>
+    <div class="grupo">${item('perfil-sobre', 'info', `Sobre o ${NOME_APP}`, `Versão ${esc(S.versaoApp || 'web')}${S.versaoNova ? `. Versão ${esc(S.versaoNova)} disponível` : ''}`, S.versaoNova ? '<span class="badge">1</span>' : '')}</div>
+    <p class="autor">Criado por <b>Andrey Erick</b></p>`;
 }
+const linkWhats = (n) => { let d = String(n || '').replace(/\D/g, ''); if (d.length === 10 || d.length === 11) d = '55' + d; return d.length >= 12 ? `https://wa.me/${d}` : ''; };
 
 // ---------------------------------------------------------------- Ônibus fixo no topo + "Estou no ônibus" + ao vivo
 // Minutos do dia relativos à saída do ônibus (viagem que passa da meia-noite continua crescendo).
@@ -1131,23 +1388,28 @@ function blocoFixo() {
   if (f.embarcado) {
     const pertoDe = S.gps ? perto(S.gps) : '';
     const comp = S.comp && S.comp.chave === f.chave;
-    return `<div class="fixo azul">
-      <small>🔵 VOCÊ ESTÁ NESTE ÔNIBUS</small>
-      <div class="h"><span class="bola"></span>${ida ? 'Ida' : 'Volta'} das ${o.saida}</div>
-      <div class="sub">${pertoDe ? `Perto de <b>${esc(pertoDe)}</b> · ` : ''}${ida ? `chega na MBRF ~${o.chegada}` : `fim da rota ~${L.hhmm(fim % 1440)}`}</div>
-      ${Sinal.ATIVO ? (comp
-        ? `<div class="ao claro">📡 Compartilhando sua localização com os colegas. <button class="link claro" data-acao="comp-parar">Parar</button></div>`
-        : `<div class="ao claro">📡 Sua localização não está sendo compartilhada. <button class="link claro" data-acao="comp-pedir">Compartilhar</button></div>`) : ''}
-      <div class="bt"><button data-acao="fixo-mapa">Ver no mapa</button><button data-acao="fixo-sair">Não estou mais nele</button></div>
+    const alvo = ida ? relSaida(o, L.paraMin(o.chegada)) : f.parada ? noPonto : fim;
+    const falta = Math.round(alvo - agora);
+    const tit = ida ? `Você está no ônibus. Chega em ${esc(DEST())}` : f.parada ? `Você está no ônibus. Desce em ${esc(f.parada)}` : 'Você está no ônibus. A rota termina';
+    return `<div class="prox fixo-a-bordo">
+      <div class="prox-topo"><p class="prox-tit"><span class="bola" aria-hidden="true"></span>${tit}</p></div>
+      <div class="letreiro"><span class="hora-grande">${falta > 0 ? (falta < 60 ? `${falta}<small>min</small>` : esc(L.duracao(falta))) : 'chegando'}</span>${falta > 0 ? `<span class="letreiro-sub">por volta de ${L.hhmm(alvo % 1440)}</span>` : ''}</div>
+      <p class="prox-onde">${pertoDe ? `Agora perto de <b>${esc(pertoDe)}</b>` : 'A caminho'}</p>
+      <p class="prox-linha">${ida ? 'Ida' : 'Volta'} das ${o.saida}</p>
+      ${Sinal.ATIVO && liga('aoVivo') ? (comp
+        ? '<p class="prox-ao">📡 Compartilhando sua localização com os colegas. <button class="link claro" data-acao="comp-parar">Parar</button></p>'
+        : '<p class="prox-ao">📡 Sua localização não está sendo compartilhada. <button class="link claro" data-acao="comp-pedir">Compartilhar</button></p>') : ''}
+      <div class="prox-bt"><button class="btn turq" data-acao="fixo-mapa">${icone('mapa')}Ver no mapa</button><button class="btn fantasma" data-acao="fixo-sair">Não estou nele</button></div>
     </div>`;
   }
   if (agora < noPonto) return '';
   const ha = agora - noPonto;
-  return `<div class="fixo cinza">
-    <small>${ida ? 'JÁ PASSOU NO SEU PONTO' : 'JÁ SAIU'}</small>
-    <div class="h">${L.hhmm(noPonto % 1440)}${f.parada ? ` · ${esc(f.parada)}` : ''}</div>
-    <div class="sub">${ida ? 'Ida' : 'Volta'} das ${o.saida} · ${ida ? 'passou no seu ponto' : 'passou'} ${ha < 1 ? 'agora' : `há ${L.duracao(ha)}`}</div>
-    <div class="bt"><button class="p" data-acao="embarquei" data-o="fixo">🚌 Estou no ônibus</button><button data-acao="fixo-perdi">${ida ? 'Perdi' : 'Não peguei'}</button></div>
+  return `<div class="prox fixo-passou">
+    <div class="prox-topo"><p class="prox-tit">${ida ? 'O seu ônibus já passou no ponto' : 'A sua volta já saiu'}</p></div>
+    <div class="letreiro"><span class="hora-grande passou">${L.hhmm(noPonto % 1440)}</span><span class="letreiro-sub">${ha < 1 ? 'agora' : `há ${esc(L.duracao(ha))}`}</span></div>
+    <p class="prox-onde">${f.parada ? `no ponto <b>${esc(f.parada)}</b>` : `${ida ? 'Ida' : 'Volta'} das ${o.saida}`}</p>
+    <p class="prox-linha">Você está nele? Marque para os colegas verem onde ele está.</p>
+    <div class="prox-bt"><button class="btn turq" data-acao="embarquei" data-o="fixo">🚌 Estou no ônibus</button><button class="btn fantasma" data-acao="fixo-perdi">${ida ? 'Perdi' : 'Não peguei'}</button></div>
   </div>`;
 }
 // origem 'fixo': o cartão do topo; 'sel': o ônibus aberto no mapa.
@@ -1161,7 +1423,7 @@ async function embarquei(origem = 'sel') {
     await fixar(true);
   }
   renderResultado(); if (S.aba === 'mapa') renderMapa();
-  if (Sinal.ATIVO && !(S.comp && S.comp.chave === S.fixo.chave)) pedirCompartilhar();
+  if (Sinal.ATIVO && liga('aoVivo') && !(S.comp && S.comp.chave === S.fixo.chave)) pedirCompartilhar();
   else toast('Marcado: você está neste ônibus.');
 }
 function pedirCompartilhar() {
@@ -1172,7 +1434,7 @@ function pedirCompartilhar() {
     <h2>Ajudar quem está esperando?</h2>
     <p>Você está no <b>ônibus das ${o.saida}</b>. Posso compartilhar sua localização <b>até o fim da rota</b> para os colegas verem onde o ônibus está.</p>
     <ul>
-      <li>Para sozinho quando o ônibus chega ${ida ? 'na <b>MBRF</b>' : 'no <b>fim da rota</b>'} (ou em 2 horas), ou quando você tocar em Parar.</li>
+      <li>Para sozinho quando o ônibus chega ${ida ? `em <b>${esc(DEST())}</b>` : 'no <b>fim da rota</b>'} (ou em 2 horas), ou quando você tocar em Parar.</li>
       <li>Continua com a tela desligada: aparece um aviso fixo no celular enquanto compartilha.</li>
       <li>Os colegas veem só o 🚌 no mapa, sem o seu nome.</li>
       <li>O caminho da viagem (a partir de onde você embarcou, sem nome) ajuda a corrigir a rota do ônibus no app.</li>
@@ -1194,8 +1456,8 @@ async function iniciarCompartilhar(silencioso = false) {
     if (NATIVO) {
       await permissaoAvisos(); // Android 13+: o aviso fixo precisa de permissão de notificação
       S.comp.wid = await BG.addWatcher({
-        backgroundTitle: `Rotas Mr · ônibus das ${o.saida}`,
-        backgroundMessage: `Mostrando aos colegas onde o ônibus está ${ida ? 'até a MBRF' : 'até o fim da rota'}. Abra o app para parar.`,
+        backgroundTitle: `${NOME_APP} · ônibus das ${o.saida}`,
+        backgroundMessage: `Mostrando aos colegas onde o ônibus está ${ida ? `até ${DEST()}` : 'até o fim da rota'}. Abra o app para parar.`,
         requestPermissions: true, stale: false, distanceFilter: 25,
       }, (loc, err) => aoPosicao(loc, err));
     } else if (navigator.geolocation) {
@@ -1224,7 +1486,7 @@ async function aoPosicao(loc, err) {
   const r = L.lugarNaRota(o, S.dados, g);
   if (Date.now() - c.desde > 2 * 3600000) { await pararCompartilhar('Parei de compartilhar: passaram 2 horas.'); return; }
   if (agoraRel(o) > fimDaViagem(o) + 45) { await pararCompartilhar('Parei de compartilhar: a viagem já terminou.'); return; }
-  if (ida && L.km(g, S.dados.brf) <= 0.3) { await pararCompartilhar('Chegou na MBRF: parei de compartilhar. Obrigado!', true); return; }
+  if (ida && L.km(g, S.dados.brf) <= 0.3) { await pararCompartilhar(`Chegou em ${DEST()}: parei de compartilhar. Obrigado!`, true); return; }
   if (!ida && r && r.i === r.paradas.length - 2 && r.t > 0.9 && r.km < 0.3) { await pararCompartilhar('Fim da rota: parei de compartilhar. Obrigado!', true); return; }
   if (r && r.km > 1.0) { c.fora++; if (c.fora >= 4) { await pararCompartilhar('Você saiu da rota do ônibus: parei de compartilhar.'); return; } } else c.fora = 0;
   if (g.prec > 150) return;
@@ -1233,7 +1495,7 @@ async function aoPosicao(loc, err) {
   c.ult = Date.now(); c.ultPos = g;
   let mp = null;
   for (const p of (r ? r.paradas : [])) { const d = L.km(g, p); if (!mp || d < mp.d) mp = { p, d }; }
-  const nomeP = mp ? (mp.p.brf ? 'MBRF' : mp.p.nome) : '';
+  const nomeP = mp ? (mp.p.brf ? DEST() : mp.p.nome) : '';
   const ponto = !mp ? 'na rota' : mp.d <= 0.15 ? `no ${nomeP}` : `perto de ${nomeP}`;
   try { await Sinal.enviarAoVivo({ chave: c.chave, dia: hojeChave(), ponto, lat: g.lat, lng: g.lng, prec: g.prec }); }
   catch (e) { anotar(`aoVivo: ${(e && e.code) || e}`); }
@@ -1361,6 +1623,7 @@ async function reouvirChat() {
   } catch { chatOuvindo = ''; }
 }
 async function avisarMensagem(m) {
+  if (!liga('chat')) return; // chat desligado pelo administrador
   if (m.uid === S.meuUid || (S.chatAberto === m.chave) || Date.now() - S.ultimaMsg < 20000) return;
   S.ultimaMsg = Date.now();
   const o = acharOnibus(m.chave); if (!o) return;
@@ -1395,7 +1658,7 @@ function renderChat(primeira = false) {
   const foco = document.activeElement && document.activeElement.id === 'chat-texto';
   el.innerHTML = `<div class="chat-tela" role="dialog" aria-label="Chat do ônibus">
     <div class="chat-topo"><button class="ic-btn branco" data-acao="chat-fechar" aria-label="Voltar">←</button>
-      <div><b>💬 ${o.sentido} das ${o.saida}</b><small>${typeof S.contagem[chave] === 'number' ? `${S.contagem[chave]} pessoas · ` : ''}o chat apaga quando o ônibus chega ${o.sentido === 'Ida' ? 'na MBRF' : 'no fim da rota'} (~${L.hhmm(fimDaViagem(o) % 1440)})</small></div></div>
+      <div><b>💬 ${o.sentido} das ${o.saida}</b><small>${typeof S.contagem[chave] === 'number' ? `${S.contagem[chave]} pessoas · ` : ''}o chat apaga quando o ônibus chega ${o.sentido === 'Ida' ? `em ${esc(DEST())}` : 'no fim da rota'} (~${L.hhmm(fimDaViagem(o) % 1440)})</small></div></div>
     <div class="chat-lista" id="chat-lista">${linhas || '<div class="msg-auto">Ninguém escreveu ainda hoje. Dê bom dia! 👋</div>'}
       <div class="msg-auto">Seja respeitoso. Toque numa mensagem para denunciar. O administrador pode apagar mensagens.</div></div>
     ${acabou ? '<div class="chat-fim">O ônibus já chegou: o chat de hoje foi encerrado.</div>'
@@ -1451,75 +1714,122 @@ async function acaoMensagem(acao, id) {
 
 // ---------------------------------------------------------------- Editar rotas (administrador)
 // Rascunho = patch em edição. Nada muda para os outros até "Publicar".
-const vazioPatch = () => ({ pontos: {}, onibus: {} });
-function rascunho() { if (!S.rasc) S.rasc = JSON.parse(JSON.stringify(S.patch ? { pontos: S.patch.pontos || {}, onibus: S.patch.onibus || {} } : vazioPatch())); return S.rasc; }
+const vazioPatch = () => ({ pontos: {}, onibus: {}, feriados: {}, brf: null });
+// O que está publicado hoje, no mesmo formato do rascunho (patches antigos não tinham feriados nem destino).
+const patchBase = () => (S.patch ? { pontos: S.patch.pontos || {}, onibus: S.patch.onibus || {}, feriados: S.patch.feriados || {}, brf: S.patch.brf || null } : vazioPatch());
+function rascunho() { if (!S.rasc) S.rasc = JSON.parse(JSON.stringify(patchBase())); return S.rasc; }
 const dadosRasc = () => L.aplicarPatch(S.planilha, rascunho());
-const mudancas = () => { const a = JSON.stringify(rascunho()); const b = JSON.stringify(S.patch ? { pontos: S.patch.pontos || {}, onibus: S.patch.onibus || {} } : vazioPatch()); return a === b ? 0 : Object.keys(rascunho().pontos).length + Object.keys(rascunho().onibus).length; };
+const mudancas = () => {
+  const r = rascunho(), p = patchBase();
+  if (JSON.stringify(r) === JSON.stringify(p)) return 0;
+  const dif = (a, b) => [...new Set([...Object.keys(a || {}), ...Object.keys(b || {})])].filter((k) => JSON.stringify(a[k]) !== JSON.stringify((b || {})[k])).length;
+  return Math.max(1, dif(r.pontos, p.pontos) + dif(r.onibus, p.onibus) + dif(r.feriados, p.feriados) + (JSON.stringify(r.brf) !== JSON.stringify(p.brf) ? 1 : 0));
+};
 function abrirAdmin(aba) {
   if (!S.admin) return;
   fecharAjustes();
-  S.admAba = aba || S.admAba || 'onibus';
+  if (aba) { S.admSec = 'rotas'; S.admAba = aba; }
   $('admin').hidden = false;
   renderAdmin();
 }
-function fecharAdmin() { $('admin').hidden = true; $('admin').innerHTML = ''; S.admEdit = null; }
+function abrirPainel(sec = 'geral') {
+  if (!S.admin) return;
+  fecharAjustes();
+  S.admSec = sec; S.admEdit = null; S.admCom = null;
+  if (sec === 'geral') S.admResumo = null;
+  $('admin').hidden = false;
+  renderAdmin();
+}
+const atualizarAdm = () => { if (!$('admin').hidden) renderAdmin(); };
+function fecharAdmin() { $('admin').hidden = true; $('admin').innerHTML = ''; S.admEdit = null; S.admCom = null; S.admFer = null; if (S.aba === 'perfil') renderPerfil(); }
+const SECOES_ADM = [
+  ['geral', 'Administração', 'painel', ''],
+  ['comunicados', 'Comunicados', 'megafone', 'Avisos para todos, para quem vai, para quem volta ou para um ônibus'],
+  ['rotas', 'Rotas, pontos e feriados', 'rota', 'Ônibus, pontos, feriados, destino, trajetos e esperas'],
+  ['pessoas', 'Pessoas e acessos', 'pessoa', 'Códigos, aparelhos liberados, administradores e bloqueios'],
+  ['chat', 'Chat de hoje', 'chat', 'Ver e apagar mensagens, bloquear quem abusar'],
+  ['erros', 'Problemas reportados', 'alerta', 'O que os colegas mandaram pelo app'],
+  ['app', 'Funções e textos', 'ajustes', 'Ligar e desligar funções, aviso, Sobre e contato'],
+];
+const ABAS_ROTAS = [['onibus', 'Ônibus'], ['pontos', 'Pontos'], ['feriados', 'Feriados'], ['destino', 'Destino'], ['trajetos', 'Trajetos'], ['sugestoes', 'Esperas']];
 function renderAdmin() {
-  const el = $('admin'); const d = dadosRasc(); const q = (S.admBusca || '').toLowerCase();
-  const n = mudancas();
-  let corpo = '';
-  if (S.admEdit) corpo = formOnibus(d);
-  else if (S.admAba === 'onibus') {
-    const lista = d.onibus.filter((o) => !q || `${o.sentido} ${o.saida} ${o.paradas.join(' ')} ${o.dias}`.toLowerCase().includes(q))
-      .sort((a, b) => (a.sentido < b.sentido ? -1 : a.sentido > b.sentido ? 1 : a.saida < b.saida ? -1 : 1));
-    corpo = `<input class="adm-busca" id="adm-busca" placeholder="🔍 Procurar ônibus ou ponto…" value="${esc(S.admBusca || '')}">
-      <button class="btn vermelho largo" data-acao="adm-novo">＋ Novo ônibus</button>
-      ${lista.map((o) => `<button class="adm-it" data-acao="adm-onibus" data-id="${esc(o.id)}"><div><b>${o.sentido} ${o.saida}</b>${o.chegada ? ` · chega ${o.chegada}` : ''}<small>${o.porta ? 'porta a porta' : esc(o.paradas.slice(0, 3).join(' → '))}${o.paradas.length > 3 ? ' → …' : ''} · ${o.paradas.length} pontos · ${esc(o.dias)}</small></div>${rascunho().onibus[o.id] ? '<span class="tag">editado</span>' : '›'}</button>`).join('')}`;
-  } else if (S.admAba === 'pontos') {
-    const lista = Object.entries(d.pontos).filter(([nm]) => !q || nm.toLowerCase().includes(q)).sort((a, b) => a[0].localeCompare(b[0]));
-    corpo = `<input class="adm-busca" id="adm-busca" placeholder="🔍 Procurar ponto…" value="${esc(S.admBusca || '')}">
-      <button class="btn vermelho largo" data-acao="adm-ponto-novo">＋ Novo ponto (no mapa)</button>
-      ${lista.map(([nm, p]) => { const usam = d.onibus.filter((o) => o.paradas.includes(nm)).length;
-        return `<button class="adm-it" data-acao="adm-ponto" data-nome="${esc(nm)}"><div><b>${esc(nm)}</b><small>${esc(p.cidade || '')} · ${usam} ônibus</small></div>${nm in rascunho().pontos ? '<span class="tag">editado</span>' : '›'}</button>`; }).join('')}`;
-  } else if (S.admAba === 'sugestoes') corpo = blocoSugestoesAdm();
-  else corpo = blocoTrajetosAdm();
-  el.innerHTML = `<div class="adm" role="dialog" aria-label="Editar rotas">
-    <div class="adm-topo"><button class="ic-btn branco" data-acao="adm-fechar" aria-label="Fechar">←</button><div><b>🛠 Editar rotas</b><small>Só você vê · vale para todos ao publicar</small></div></div>
-    ${S.admEdit ? '' : `<div class="adm-abas">${[['onibus', `Ônibus (${d.onibus.length})`], ['pontos', `Pontos (${Object.keys(d.pontos).length})`], ['trajetos', 'Trajetos'], ['sugestoes', 'Esperas']].map(([k, t]) => `<button class="${S.admAba === k ? 'on' : ''}" data-acao="adm-aba" data-a="${k}">${t}</button>`).join('')}</div>`}
-    <div class="adm-corpo" id="adm-corpo">${corpo}</div>
-    ${S.admEdit ? '' : `<div class="adm-rodape">
-      <button class="btn verde largo" data-acao="adm-publicar" ${n ? '' : 'disabled'}>⬆️ Publicar ${n ? `alterações` : '(nada mudou)'}</button>
-      <div class="dois"><button class="link" data-acao="adm-descartar" ${n ? '' : 'disabled'}>Descartar rascunho</button><button class="link" data-acao="adm-desfazer">Desfazer última publicação</button></div></div>`}
+  const el = $('admin');
+  const sec = S.admSec || 'geral';
+  const q = (S.admBusca || '').toLowerCase();
+  const rolagem = (() => { const c = $('adm-corpo'); return c && el.dataset.sec === `${sec}|${S.admAba}|${S.admEdit ? 1 : 0}|${S.admCom ? 1 : 0}` ? c.scrollTop : 0; })();
+  let corpo = '', titulo = (SECOES_ADM.find((x) => x[0] === sec) || SECOES_ADM[0])[1], abas = '', rodape = '';
+  if (sec === 'rotas') {
+    const d = dadosRasc(); const n = mudancas();
+    S.admAba = S.admAba || 'onibus';
+    if (S.admEdit) { corpo = formOnibus(d); titulo = S.admEdit.novo ? 'Novo ônibus' : `${S.admEdit.sentido} das ${S.admEdit.saida}`; }
+    else if (S.admAba === 'onibus') {
+      const lista = d.onibus.filter((o) => !q || `${o.sentido} ${o.saida} ${o.paradas.join(' ')} ${o.dias}`.toLowerCase().includes(q))
+        .sort((a, b) => (a.sentido < b.sentido ? -1 : a.sentido > b.sentido ? 1 : a.saida < b.saida ? -1 : 1));
+      corpo = `<input class="adm-busca" id="adm-busca" placeholder="Procurar ônibus ou ponto" aria-label="Procurar ônibus ou ponto" value="${esc(S.admBusca || '')}">
+        <button class="btn turq largo" data-acao="adm-novo">${icone('mais')}Novo ônibus</button>
+        <h3>${plural(lista.length, 'ônibus', 'ônibus')}</h3>
+        ${lista.map((o) => `<button class="adm-it" data-acao="adm-onibus" data-id="${esc(o.id)}"><div><b>${o.sentido} das ${o.saida}</b><small>${o.chegada ? `Chega ${o.chegada}. ` : ''}${o.porta ? 'Porta a porta' : esc(o.paradas.slice(0, 3).join(', '))}${o.paradas.length > 3 ? ` e mais ${o.paradas.length - 3}` : ''}. ${esc(cap(L.diasTexto(o)))}.</small></div>${rascunho().onibus[o.id] !== undefined ? '<span class="tag">editado</span>' : `<span class="seta">${icone('seta')}</span>`}</button>`).join('')}`;
+    } else if (S.admAba === 'pontos') {
+      const lista = Object.entries(d.pontos).filter(([nm]) => !q || nm.toLowerCase().includes(q)).sort((a, b) => a[0].localeCompare(b[0]));
+      corpo = `<input class="adm-busca" id="adm-busca" placeholder="Procurar ponto" aria-label="Procurar ponto" value="${esc(S.admBusca || '')}">
+        <button class="btn turq largo" data-acao="adm-ponto-novo">${icone('mais')}Novo ponto (no mapa)</button>
+        <h3>${plural(lista.length, 'ponto', 'pontos')}</h3>
+        ${lista.map(([nm, p]) => { const usam = d.onibus.filter((o) => o.paradas.includes(nm)).length;
+          return `<button class="adm-it" data-acao="adm-ponto" data-nome="${esc(nm)}"><div><b>${esc(nm)}</b><small>${esc(p.cidade || '')}${p.cidade ? '. ' : ''}${plural(usam, 'ônibus passa', 'ônibus passam')} aqui.</small></div>${nm in rascunho().pontos ? '<span class="tag">editado</span>' : `<span class="seta">${icone('seta')}</span>`}</button>`; }).join('')}`;
+    } else if (S.admAba === 'feriados') corpo = blocoFeriadosAdm();
+    else if (S.admAba === 'destino') corpo = blocoDestinoAdm();
+    else if (S.admAba === 'sugestoes') corpo = blocoSugestoesAdm();
+    else corpo = blocoTrajetosAdm();
+    if (!S.admEdit) {
+      abas = `<div class="adm-abas" role="tablist">${ABAS_ROTAS.map(([k, t]) => `<button class="${S.admAba === k ? 'on' : ''}" data-acao="adm-aba" data-a="${k}" role="tab" aria-selected="${S.admAba === k}">${t}</button>`).join('')}</div>`;
+      rodape = `<div class="adm-rodape">
+        <button class="btn verde largo" data-acao="adm-publicar" ${n ? '' : 'disabled'}>${n ? `Publicar ${plural(n, 'alteração', 'alterações')} para todos` : 'Nada para publicar'}</button>
+        <div class="dois"><button class="link" data-acao="adm-descartar" ${n ? '' : 'disabled'}>Descartar o rascunho</button><button class="link" data-acao="adm-desfazer">Desfazer a última publicação</button></div></div>`;
+    }
+  } else if (sec === 'comunicados') { corpo = S.admCom ? formComunicado(S.admCom) : blocoComunicadosAdm(); if (S.admCom) titulo = S.admCom.editando ? 'Editar comunicado' : 'Novo comunicado'; }
+  else if (sec === 'pessoas') corpo = blocoPessoasAdm();
+  else if (sec === 'chat') corpo = blocoChatAdm();
+  else if (sec === 'erros') corpo = blocoErros();
+  else if (sec === 'app') corpo = blocoAppAdm();
+  else corpo = blocoGeralAdm();
+  const raiz = sec === 'geral' && !S.admEdit;
+  el.dataset.sec = `${sec}|${S.admAba}|${S.admEdit ? 1 : 0}|${S.admCom ? 1 : 0}`;
+  el.innerHTML = `<div class="adm" role="dialog" aria-label="${esc(titulo)}">
+    <div class="adm-topo"><button class="ic-btn branco" data-acao="${raiz ? 'adm-fechar' : 'adm-voltar'}" aria-label="${raiz ? 'Fechar' : 'Voltar'}">${icone(raiz ? 'x' : 'voltar')}</button>
+      <div><b>${esc(titulo)}</b><small>${raiz ? 'Só administradores veem esta área' : sec === 'rotas' ? 'Nada muda para os colegas até você publicar' : 'Administração'}</small></div></div>
+    ${abas}<div class="adm-corpo" id="adm-corpo">${corpo}</div>${rodape}
   </div>`;
+  if (rolagem) $('adm-corpo').scrollTop = rolagem;
 }
 function formOnibus(d) {
   const e = S.admEdit;
   const dias = [...new Set(S.planilha.onibus.map((o) => o.dias))];
   const nomes = Object.keys(d.pontos).sort((a, b) => a.localeCompare(b));
-  return `<h3 style="margin-top:0">${e.novo ? 'Novo ônibus' : `${e.sentido} ${e.saida}`}</h3>
-    <div class="grade"><label>Sentido<select id="ae-sentido">${['Ida', 'Volta'].map((x) => `<option ${e.sentido === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
+  return `    <div class="grade"><label>Sentido<select id="ae-sentido">${['Ida', 'Volta'].map((x) => `<option ${e.sentido === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
       <label>Dias<select id="ae-dias">${dias.map((x) => `<option ${e.dias === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label></div>
     <div class="grade"><label>Saída<input id="ae-saida" type="time" value="${esc(e.saida || '')}"></label>
-      <label>${e.sentido === 'Ida' ? 'Chega na MBRF' : 'Chega no fim'}<input id="ae-chegada" type="time" value="${esc(e.chegada || '')}"></label></div>
+      <label>${e.sentido === 'Ida' ? `Chega em ${esc(DEST())}` : 'Chega no fim'}<input id="ae-chegada" type="time" value="${esc(e.chegada || '')}"></label></div>
     <label>Região<input id="ae-regiao" value="${esc(e.regiao || '')}"></label>
+    <label>Observação para todos (opcional)<input id="ae-nota" maxlength="120" value="${esc(e.nota || '')}" placeholder="Ex.: sai do terminal, não da praça"></label>
     ${!e.novo ? '<p class="mini">⚠️ Mudar saída, dias ou o 1º ponto faz quem salvou este ônibus nos favoritos perder o favorito.</p>' : ''}
     <b>Pontos, na ordem</b>
     ${e.paradas.map((nm, i) => `<div class="adm-pt"><span>${i + 1}. ${esc(nm)}</span>
       <button data-acao="ae-subir" data-i="${i}" ${i ? '' : 'disabled'} aria-label="Subir">↑</button><button data-acao="ae-descer" data-i="${i}" ${i < e.paradas.length - 1 ? '' : 'disabled'} aria-label="Descer">↓</button><button data-acao="ae-tirar" data-i="${i}" aria-label="Tirar">✕</button></div>`).join('') || '<p class="mini">Nenhum ponto ainda.</p>'}
-    <div class="grade"><select id="ae-add"><option value="">＋ Adicionar ponto…</option>${nomes.map((nm) => `<option>${esc(nm)}</option>`).join('')}</select>
-      <button class="btn claro" data-acao="ae-add">Adicionar</button></div>
+    <div class="grade"><select id="ae-add" aria-label="Ponto para acrescentar"><option value="">Escolha um ponto…</option>${nomes.map((nm) => `<option>${esc(nm)}</option>`).join('')}</select>
+      <button class="btn claro" data-acao="ae-add">${icone('mais')}Acrescentar</button></div>
     <p class="mini">Ponto que não existe? Crie em <b>Pontos → Novo ponto</b> e volte aqui.</p>
     ${e.caminho ? `<p class="mini">✅ Usa o caminho real dos colegas${e.tempos ? ' e os horários reais' : ''}. <button class="link" data-acao="ae-sem-caminho">Tirar o caminho (fica só com os pontos)</button></p>` : ''}
-    <div class="botoes"><button class="btn vermelho" data-acao="ae-salvar">Guardar no rascunho</button><button class="btn claro" data-acao="ae-voltar">Voltar</button></div>
+    <div class="botoes"><button class="btn turq" data-acao="ae-salvar">Guardar no rascunho</button><button class="btn claro" data-acao="ae-voltar">Voltar</button></div>
     ${!e.novo ? '<button class="link perigo" data-acao="ae-apagar">Apagar este ônibus</button>' : ''}`;
 }
 function lerFormOnibus() {
   const e = S.admEdit; if (!e) return;
-  e.sentido = $('ae-sentido').value; e.dias = $('ae-dias').value; e.saida = $('ae-saida').value; e.chegada = $('ae-chegada').value || null; e.regiao = $('ae-regiao').value.trim();
+  e.sentido = $('ae-sentido').value; e.dias = $('ae-dias').value; e.saida = $('ae-saida').value; e.chegada = $('ae-chegada').value || null; e.regiao = $('ae-regiao').value.trim(); e.nota = ($('ae-nota') ? $('ae-nota').value : e.nota || '').trim().slice(0, 120);
 }
 function salvarFormOnibus() {
   lerFormOnibus(); const e = S.admEdit;
   if (!/^\d\d:\d\d$/.test(e.saida || '')) { toast('Coloque a hora de saída.'); return; }
-  if (e.sentido === 'Ida' && !e.chegada) { toast('Na ida, coloque a hora de chegada na MBRF.'); return; }
+  if (e.sentido === 'Ida' && !e.chegada) { toast(`Na ida, coloque a hora de chegada em ${DEST()}.`); return; }
   if (!e.paradas.length) { toast('Coloque pelo menos um ponto.'); return; }
   const { novo, ...o } = e;
   rascunho().onibus[o.id] = { ...o, porta: !!o.porta, nota: o.nota || '' };
@@ -1587,7 +1897,7 @@ function blocoTrajetosAdm() {
   return `<p class="mini">Viagens de colegas que tocaram em <b>Estou no ônibus</b> e compartilharam a localização de onde embarcaram até o fim (sem nomes). Toque para ver o caminho e os pontos no mapa e aprovar.</p>
     ${[...grupos].map(([chave, l]) => { const o = acharOnibus(chave);
       const novos = l.filter((t) => t.quando && t.quando.getTime() > (S.trajsVistos || 0)).length;
-      const tag = novos ? `<span class="tag">${novos} ${novos === 1 ? 'novo' : 'novos'}</span>` : l.length >= 3 ? '<span class="tag verde">pronto</span>' : '›';
+      const tag = novos ? `<span class="tag">${novos} ${novos === 1 ? 'novo' : 'novos'}</span>` : l.length >= 3 ? '<span class="tag verde">pronto</span>' : `<span class="seta">${icone('seta')}</span>`;
       return `<button class="adm-it" data-acao="adm-traj" data-chave="${esc(chave)}"><div><b>${o ? `${o.sentido} ${o.saida}` : esc(chave)}</b><small>${l.length} ${l.length === 1 ? 'viagem' : 'viagens'} · última ${esc(l[0].dia.split('-').reverse().slice(0, 2).join('/'))}${o && o.caminho ? ' · já tem caminho aprovado' : ''}</small></div>${tag}</button>`; }).join('')}`;
 }
 function analisarTrajetos(chave) {
@@ -1625,7 +1935,7 @@ function desenharTrajetos(a) {
   set('traj-rep', fc(a.rep ? [a.rep.melhor] : []), { 'line-color': '#1E88E5', 'line-width': 6 });
   S.marcadores.forEach((k) => k.remove()); S.marcadores = [];
   const marca = (cls, txt, titulo, p) => { const d = document.createElement('div'); d.className = cls; d.textContent = txt; d.title = titulo; S.marcadores.push(new maplibregl.Marker({ element: d }).setLngLat([p.lng, p.lat]).addTo(m)); };
-  a.ps.forEach((p, i) => marca('pt-num' + (p.brf ? ' brf' : ''), p.brf ? 'MBRF' : String(i + 1), p.nome, p));
+  a.ps.forEach((p, i) => marca('pt-num' + (p.brf ? ' brf' : ''), p.brf ? DEST() : String(i + 1), p.nome, p));
   a.trilhas.forEach((t) => { if (t.length) marca('pt-emb', '🚏', 'embarcou aqui', t[0]); });
   for (const p of a.fora) marca('pt-par', `${p.seg}s`, `parou ${p.seg} s`, p);
   const b = new maplibregl.LngLatBounds(); a.trilhas.flat().concat(a.ps).forEach((p) => b.extend([p.lng, p.lat]));
@@ -1633,7 +1943,7 @@ function desenharTrajetos(a) {
 }
 function limparTrajetosMapa() { const m = S.mapa; if (!m) return; for (const id of ['trajs', 'traj-rep']) if (m.getSource(id)) m.getSource(id).setData({ type: 'FeatureCollection', features: [] }); }
 function renderFolhaTrajeto(a) {
-  const nomeT = (n) => (n === 'MBRF' ? 'MBRF' : n);
+  const nomeT = (n) => (n === 'MBRF' ? DEST() : n); // 'MBRF' é a chave interna do destino nos tempos
   const linhas = a.ps.filter((p) => a.tempos[p.brf ? 'MBRF' : p.nome] != null).slice(0, 8).map((p) => { const n = p.brf ? 'MBRF' : p.nome;
     return `${esc(nomeT(n))} <b>${L.hhmm(L.paraMin(a.o.saida) + a.tempos[n])}</b> <small>(planilha ~${L.hhmm(p.min)})</small>`; }).join(' · ');
   $('mapa-busca').innerHTML = `🛠 Trajetos · ${a.o.sentido} ${a.o.saida}`;
@@ -1646,7 +1956,7 @@ function renderFolhaTrajeto(a) {
     <p class="mini">${a.o.caminho ? 'Este ônibus já tem um caminho aprovado: se a viagem começou no meio, o começo do caminho antigo é mantido.' : 'Depois de aprovar, o mapa de todos passa a mostrar este caminho (ao abrir o app).'}</p>
     <div class="botoes"><button class="btn claro" data-acao="traj-voltar">Voltar</button><button class="btn claro" data-acao="traj-apagar">Apagar estes trajetos</button></div>`;
 }
-const rascunhoSemEdicoes = () => JSON.stringify(rascunho()) === JSON.stringify(S.patch ? { pontos: S.patch.pontos || {}, onibus: S.patch.onibus || {} } : vazioPatch());
+const rascunhoSemEdicoes = () => JSON.stringify(rascunho()) === JSON.stringify(patchBase());
 async function usarTrajeto() {
   const a = analisarTrajetos(S.admTraj); if (!a || !a.rep) return;
   const limpoAntes = rascunhoSemEdicoes();
@@ -1681,7 +1991,7 @@ function blocoSugestoesAdm() {
   return `<p class="mini">Onde os colegas disseram que esperam o ônibus (sem nomes). Toque para ver no mapa e, se fizer sentido, mover o ponto.</p>
     ${[...grupos].map(([nome, l]) => { const atual = d.pontos[nome]; const sug = L.posicaoSugerida(l);
       const m = atual && sug ? Math.round(L.km(atual, sug) * 1000) : null;
-      return `<button class="adm-it" data-acao="adm-sug" data-ponto="${esc(nome)}"><div><b>${esc(nome)}</b><small>${l.length} ${l.length === 1 ? 'pessoa' : 'pessoas'}${m != null ? ` · sugere mover ${m} m` : ' · ponto não existe mais'}</small></div>${l.length >= 2 ? '<span class="tag verde">confere</span>' : '›'}</button>`; }).join('')}`;
+      return `<button class="adm-it" data-acao="adm-sug" data-ponto="${esc(nome)}"><div><b>${esc(nome)}</b><small>${l.length} ${l.length === 1 ? 'pessoa' : 'pessoas'}${m != null ? ` · sugere mover ${m} m` : ' · ponto não existe mais'}</small></div>${l.length >= 2 ? '<span class="tag verde">confere</span>' : `<span class="seta">${icone('seta')}</span>`}</button>`; }).join('')}`;
 }
 function analisarSugestao(nome) {
   if (!Array.isArray(S.esperas)) return null;
@@ -1731,6 +2041,228 @@ async function apagarSugestoesDe(nome) {
   catch { toast('Não consegui apagar. Confira a internet.'); }
 }
 
+// ---------------------------------------------------------------- Administração: visão geral, comunicados, feriados, destino, pessoas, chat e funções
+function blocoGeralAdm() {
+  if (S.admResumo == null) {
+    S.admResumo = 'carregando';
+    Promise.all([Sinal.resumoAdmin(hojeChave()), Sinal.aoVivoHoje(hojeChave()).catch(() => [])])
+      .then(([r, v]) => { S.admResumo = { ...r, aoVivo: v.filter((x) => x.quando && Date.now() - x.quando.getTime() < 6 * 60000).length }; if (S.admSec === 'geral') atualizarAdm(); })
+      .catch(() => { S.admResumo = 'erro'; if (S.admSec === 'geral') atualizarAdm(); });
+  }
+  const r = typeof S.admResumo === 'object' ? S.admResumo : {};
+  const n = (v) => (v == null ? '—' : v);
+  const pend = [
+    r.errosNovos ? ['erros', 'alerta', plural(r.errosNovos, 'problema novo reportado', 'problemas novos reportados')] : null,
+    r.trajetos ? ['rotas:trajetos', 'rota', `${plural(r.trajetos, 'viagem gravada', 'viagens gravadas')} para conferir o caminho`] : null,
+    r.esperas ? ['rotas:sugestoes', 'pin', `${plural(r.esperas, 'espera', 'esperas')} para conferir o lugar dos pontos`] : null,
+    mudancas() ? ['rotas', 'editar', 'Edições de rota ainda não publicadas'] : null,
+  ].filter(Boolean);
+  const coms = ativosCom().length;
+  return `${S.admResumo === 'erro' ? '<p class="mini">Não consegui carregar os números. Confira a internet. <button class="link" data-acao="adm-resumo">Tentar de novo</button></p>' : ''}
+    <h3>Para fazer</h3>
+    ${S.admResumo === 'carregando' ? '<p class="mini">Conferindo…</p>' : pend.length ? pend.map(([s, ic, t]) => `<button class="adm-it pend" data-acao="adm-sec" data-s="${s}"><span class="adm-ic">${icone(ic)}</span><div><b>${t}</b></div><span class="seta">${icone('seta')}</span></button>`).join('') : '<p class="mini">Nada pendente.</p>'}
+    <h3>Agora</h3>
+    <div class="numeros">
+      <div><b>${n(r.aoVivo)}</b><small>compartilhando onde o ônibus está</small></div>
+      <div><b>${n(r.mensagens)}</b><small>mensagens no chat hoje</small></div>
+      <div><b>${n(r.acessos)}</b><small>aparelhos liberados por código</small></div>
+      <div><b>${n(r.livres)}</b><small>códigos ainda sem uso</small></div>
+      <div><b>${coms}</b><small>${coms === 1 ? 'comunicado no ar' : 'comunicados no ar'}</small></div>
+      <div><b>${S.dadosBase ? S.dadosBase.onibus.length : '—'}</b><small>ônibus na lista</small></div>
+    </div>
+    <button class="link" data-acao="adm-resumo" style="margin-top:10px">Atualizar os números</button>
+    <h3>Gerenciar</h3>
+    ${SECOES_ADM.slice(1).map(([k, t, ic, sub]) => `<button class="adm-it" data-acao="adm-sec" data-s="${k}"><span class="adm-ic">${icone(ic)}</span><div><b>${t}</b><small>${sub}</small></div><span class="seta">${icone('seta')}</span></button>`).join('')}`;
+}
+
+// Comunicados: lista em rotas/avisos (no máximo 40, os vencidos saem primeiro).
+const idNovo = () => Array.from(crypto.getRandomValues(new Uint8Array(9)), (x) => x.toString(36).padStart(2, '0')).join('').slice(0, 14);
+const paraInput = (d) => { const z = (x) => String(x).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`; };
+function prazoCom(tipo) {
+  const hoje = L.soDia(new Date());
+  if (tipo === 'hoje') return new Date(hoje.getTime() + (23 * 60 + 59) * 60000);
+  if (tipo === 'amanha') return new Date(L.maisDias(hoje, 1).getTime() + (23 * 60 + 59) * 60000);
+  return new Date(L.maisDias(hoje, 7).getTime() + (23 * 60 + 59) * 60000);
+}
+function blocoComunicadosAdm() {
+  const todos = S.comunicados || [];
+  const ativos = ativosCom();
+  const vencidos = todos.filter((c) => !ativos.includes(c));
+  return `<button class="btn turq largo" data-acao="com-novo">${icone('mais')}Novo comunicado</button>
+    <p class="mini">Aparece no Início e na aba Avisos de quem tem o app, assim que abrir com internet. Quem estiver com o app aberto ou em segundo plano recebe um aviso na hora.</p>
+    <h3>No ar (${ativos.length})</h3>
+    ${ativos.length ? ativos.map((c) => cartaoComunicado(c, { adm: true })).join('') : '<p class="mini">Nenhum comunicado no ar.</p>'}
+    ${vencidos.length ? `<h3>Vencidos (${vencidos.length})</h3>${vencidos.slice(0, 10).map((c) => cartaoComunicado(c, { adm: true })).join('')}
+      <button class="link perigo" data-acao="com-limpar" style="margin-top:10px">Apagar os vencidos</button>` : ''}`;
+}
+function formComunicado(c) {
+  const ons = (S.dadosBase ? S.dadosBase.onibus : []).slice().sort((a, b) => (a.sentido < b.sentido ? -1 : a.sentido > b.sentido ? 1 : a.saida < b.saida ? -1 : 1));
+  const opt = (v, t) => `<option value="${esc(v)}" ${c.alvo === v ? 'selected' : ''}>${esc(t)}</option>`;
+  return `<label>Título<input id="com-titulo" maxlength="70" value="${esc(c.titulo || '')}" placeholder="Ex.: Ônibus das 05:45 atrasado"></label>
+    <label>Mensagem<textarea id="com-texto" maxlength="600" rows="4" placeholder="Ex.: Pneu furado em Livramento. Atraso de uns 20 minutos.">${esc(c.texto || '')}</textarea></label>
+    <label>Tipo</label>
+    <div class="tipos">${[['info', 'Informação'], ['atencao', 'Atenção'], ['urgente', 'Urgente']].map(([k, t]) => `<button class="tipo ${k} ${c.tipo === k ? 'on' : ''}" data-acao="com-tipo" data-t="${k}" aria-pressed="${c.tipo === k}">${t}</button>`).join('')}</div>
+    <label>Para quem<select id="com-alvo">${opt('todos', 'Todos')}${opt('Ida', 'Quem vai (ida)')}${opt('Volta', 'Quem volta')}${ons.map((o) => opt(chaveOnibus(o), `Só o ônibus: ${o.sentido} das ${o.saida} (${L.diasTexto(o)})`)).join('')}</select></label>
+    <label>Fica no ar até<input id="com-ate" type="datetime-local" value="${esc(c.ate ? paraInput(new Date(c.ate)) : '')}"></label>
+    <div class="prazos"><button data-acao="com-prazo" data-d="hoje">Fim de hoje</button><button data-acao="com-prazo" data-d="amanha">Fim de amanhã</button><button data-acao="com-prazo" data-d="semana">Uma semana</button></div>
+    <div class="botoes" style="margin-top:20px"><button class="btn turq" data-acao="com-salvar">${c.editando ? 'Salvar' : 'Publicar'}</button><button class="btn claro" data-acao="com-cancelar">Cancelar</button></div>`;
+}
+function lerFormCom() {
+  const c = S.admCom; if (!c) return;
+  if ($('com-titulo')) c.titulo = $('com-titulo').value.trim().slice(0, 70);
+  if ($('com-texto')) c.texto = $('com-texto').value.trim().slice(0, 600);
+  if ($('com-alvo')) c.alvo = $('com-alvo').value;
+  if ($('com-ate') && $('com-ate').value) { const d = new Date($('com-ate').value); if (!Number.isNaN(d.getTime())) c.ate = d.toISOString(); }
+}
+async function gravarComunicados(lista, ok) {
+  try {
+    const agora = Date.now();
+    // guarda no máximo 40: os vencidos há mais tempo saem primeiro
+    const l = [...lista].sort((a, b) => (b.ate ? new Date(b.ate).getTime() : 9e15) - (a.ate ? new Date(a.ate).getTime() : 9e15)).slice(0, 40)
+      .filter((c) => !c.ate || new Date(c.ate).getTime() > agora - 30 * 86400000);
+    await Sinal.gravarRotas('avisos', l);
+    S.comunicados = l; await pref.set('comunicados', l);
+    toast(ok); return true;
+  } catch (e) { toast(e && e.code === 'permission-denied' ? 'Só o administrador pode mudar os comunicados.' : 'Não consegui salvar. Confira a internet.'); return false; }
+}
+async function salvarComunicado() {
+  lerFormCom(); const c = S.admCom; if (!c) return;
+  if ((c.titulo || '').length < 3) { toast('Escreva um título (pelo menos 3 letras).'); return; }
+  if (c.ate && new Date(c.ate).getTime() <= Date.now()) { toast('A data de "fica no ar até" já passou.'); return; }
+  const { editando, ...limpo } = c;
+  const novo = { ...limpo, tipo: ['info', 'atencao', 'urgente'].includes(c.tipo) ? c.tipo : 'info', alvo: c.alvo || 'todos', criado: c.criado || new Date().toISOString() };
+  const lista = [novo, ...(S.comunicados || []).filter((x) => x.id !== c.id)];
+  if (await gravarComunicados(lista, editando ? 'Comunicado atualizado.' : 'Comunicado publicado.')) { S.admCom = null; S.comVistos = [...S.comVistos, novo.id]; renderAdmin(); renderResultado(); }
+}
+async function apagarComunicado(id) {
+  if (await gravarComunicados((S.comunicados || []).filter((x) => x.id !== id), 'Comunicado apagado.')) { renderAdmin(); renderResultado(); }
+}
+
+// Feriados e pontos facultativos (vão no rascunho das rotas e valem ao publicar).
+const dataLonga = (k) => { const [y, m, dd] = k.split('-').map(Number); const d = new Date(y, m - 1, dd); return `${cap(L.NOMES_DIAS[d.getDay()])}, ${String(dd).padStart(2, '0')}/${String(m).padStart(2, '0')}/${y}`; };
+function blocoFeriadosAdm() {
+  const d = dadosRasc(); const hoje = hojeChave();
+  const e = S.admFer || { data: '', nome: '', tipo: 'feriado' };
+  const futuros = (d.feriados || []).filter((x) => x.data >= hoje);
+  const ed = (k) => rascunho().feriados && k in rascunho().feriados && JSON.stringify(rascunho().feriados[k]) !== JSON.stringify((patchBase().feriados || {})[k]);
+  return `<p class="mini"><b>Feriado</b>: os ônibus de segunda a sexta e de segunda a sábado não rodam; os de domingo rodam, com aviso. <b>Ponto facultativo</b>: tudo roda, com aviso de que os horários podem mudar.</p>
+    <h3>${e.editando ? `Mudar ${esc(dataLonga(e.editando))}` : 'Acrescentar um dia'}</h3>
+    <div class="grade"><label>Dia<input id="fer-data" type="date" value="${esc(e.data)}"></label><label>Nome<input id="fer-nome" maxlength="60" value="${esc(e.nome)}" placeholder="Ex.: Feriado municipal"></label></div>
+    <div class="tipos"><button class="tipo ${e.tipo === 'feriado' ? 'on' : ''}" data-acao="fer-tipo" data-t="feriado" aria-pressed="${e.tipo === 'feriado'}">Feriado</button><button class="tipo ${e.tipo === 'facultativo' ? 'on' : ''}" data-acao="fer-tipo" data-t="facultativo" aria-pressed="${e.tipo === 'facultativo'}">Ponto facultativo</button></div>
+    <div class="botoes"><button class="btn turq" data-acao="fer-salvar">Guardar no rascunho</button>${e.editando ? '<button class="btn claro" data-acao="fer-cancelar">Cancelar</button>' : ''}</div>
+    <h3>Próximos dias (${futuros.length})</h3>
+    ${futuros.map((x) => `<div class="adm-it"><div><b>${esc(dataLonga(x.data))}</b><small>${esc(x.nome)}. ${x.tipo === 'feriado' ? 'Feriado' : 'Ponto facultativo'}.</small></div>${ed(x.data) ? '<span class="tag">editado</span>' : ''}<button class="link" data-acao="fer-editar" data-d="${x.data}">Mudar</button><button class="link perigo" data-acao="fer-tirar" data-d="${x.data}">Tirar</button></div>`).join('') || '<p class="mini">Nenhum dia especial daqui para a frente.</p>'}`;
+}
+function lerFormFer() { const e = S.admFer || (S.admFer = { data: '', nome: '', tipo: 'feriado' }); if ($('fer-data')) e.data = $('fer-data').value; if ($('fer-nome')) e.nome = $('fer-nome').value.trim().slice(0, 60); return e; }
+function salvarFeriadoAdm() {
+  const e = lerFormFer();
+  if (!/^\d{4}-\d\d-\d\d$/.test(e.data || '')) { toast('Escolha o dia.'); return; }
+  if ((e.nome || '').length < 2) { toast('Escreva o nome do dia (ex.: Feriado municipal).'); return; }
+  const r = rascunho(); r.feriados = r.feriados || {};
+  if (e.editando && e.editando !== e.data) r.feriados[e.editando] = null;
+  r.feriados[e.data] = { nome: e.nome, tipo: e.tipo === 'facultativo' ? 'facultativo' : 'feriado' };
+  S.admFer = null; renderAdmin(); toast('Guardado no rascunho. Toque em Publicar para valer para todos.');
+}
+
+// Destino: nome e lugar (vão no rascunho das rotas).
+function blocoDestinoAdm() {
+  const b = dadosRasc().brf;
+  return `<p class="mini">O lugar para onde as idas vão e de onde as voltas saem. O nome aparece no app inteiro, como em "Ir para ${esc(b.nome || 'MBRF')}".</p>
+    <label>Nome do destino<input id="dest-nome" maxlength="30" value="${esc(b.nome || '')}"></label>
+    <button class="btn claro" data-acao="dest-nome">Guardar o nome no rascunho</button>
+    <h3>Lugar no mapa</h3>
+    <p class="mini">Hoje em ${Number(b.lat).toFixed(5)}, ${Number(b.lng).toFixed(5)}. Os ônibus de ida param de compartilhar a viagem quando chegam a 300 m daqui.</p>
+    <button class="btn claro" data-acao="dest-mapa">${icone('pin')}Mudar o lugar no mapa</button>`;
+}
+function renderFolhaDestino() {
+  const c = centroEscolha(); const antes = dadosRasc().brf;
+  montarFolhaEscolha($('folha'), 'destino', `<div class="alca"></div>
+    <h3 style="margin-top:0">Lugar de ${esc(DEST())}</h3>
+    <p class="mini">Arraste o mapa até a entrada onde os ônibus param.</p>`,
+  `${c && antes ? `<p class="mini">Movido ${Math.round(L.km(antes, c) * 1000)} m.</p>` : ''}
+    <div class="botoes"><button class="btn turq" data-acao="mp-salvar" ${c ? '' : 'disabled'}>Guardar no rascunho</button></div>`,
+  '<div class="botoes"><button class="btn claro" data-acao="mp-cancelar">Cancelar</button></div>');
+}
+function salvarDestinoAdmin() {
+  const c = centroEscolha(); if (!c) return;
+  const r = rascunho(); r.brf = { ...(r.brf || {}), lat: Math.round(c.lat * 1e6) / 1e6, lng: Math.round(c.lng * 1e6) / 1e6 };
+  S.admSec = 'rotas'; S.admAba = 'destino'; sairEscolha();
+  toast('Lugar guardado no rascunho. Toque em Publicar para valer para todos.');
+}
+
+// Pessoas: códigos, aparelhos liberados, administradores e bloqueados no chat.
+function carregarAdm(chave, fn) {
+  if (S[chave] === undefined || S[chave] === null) {
+    S[chave] = 'carregando';
+    fn().then((l) => { S[chave] = l; atualizarAdm(); }).catch((e) => { S[chave] = e && e.code === 'permission-denied' ? 'regras' : 'erro'; atualizarAdm(); });
+  }
+  return S[chave];
+}
+const idCurto = (u) => (u ? `${u.slice(0, 6)}…${u.slice(-4)}` : '');
+function blocoPessoasAdm() {
+  const quando = (d) => (d ? `${nomeDia(d)} às ${hhmmDe(d)}` : '');
+  const acessos = carregarAdm('admAcessos', Sinal.listarAcessos);
+  const admins = carregarAdm('admAdmins', Sinal.listarAdmins);
+  const bloq = carregarAdm('admBloq', Sinal.listarBloqueados);
+  const estado = (v, vazio) => (v === 'carregando' ? '<p class="mini">Carregando…</p>' : v === 'erro' ? '<p class="mini">Não consegui carregar. Confira a internet.</p>'
+    : v === 'regras' ? '<p class="mini">Para usar esta parte, publique as regras novas do Firebase (arquivo firestore.rules desta versão).</p>' : Array.isArray(v) && !v.length ? `<p class="mini">${vazio}</p>` : '');
+  return `${blocoCodigos()}
+    <h3>Aparelhos liberados${Array.isArray(acessos) ? ` (${acessos.length})` : ''}</h3>
+    ${estado(acessos, 'Nenhum aparelho liberado por código ainda.')}
+    ${Array.isArray(acessos) && acessos.length ? `<details><summary class="mini">Ver a lista</summary>${acessos.map((a) => `<div class="adm-it"><div><b>Código ${esc(a.codigo ? L.mostrarCodigo(a.codigo) : '?')}</b><small>Entrou ${esc(quando(a.em))}. Aparelho ${esc(idCurto(a.uid))}.</small></div><button class="link perigo" data-acao="acesso-tirar" data-u="${esc(a.uid)}">Tirar acesso</button></div>`).join('')}</details>` : ''}
+    <h3>Administradores</h3>
+    ${estado(admins, 'Nenhum administrador.')}
+    ${Array.isArray(admins) ? admins.map((a) => `<div class="adm-it"><div><b>${a.uid === S.meuUid ? 'Este aparelho (você)' : `Aparelho ${esc(idCurto(a.uid))}`}</b><small>${a.em ? `Desde ${esc(quando(a.em))}.` : 'Criado pelo console do Firebase.'}</small></div>${a.uid === S.meuUid ? '' : `<button class="link perigo" data-acao="adm-tirar-admin" data-u="${esc(a.uid)}">Tirar</button>`}</div>`).join('') : ''}
+    ${admins !== 'regras' ? `<label>ID do aparelho do novo administrador<input id="adm-novo-uid" maxlength="128" autocomplete="off" spellcheck="false" placeholder="A pessoa vê em Perfil → Sobre"></label>
+    <button class="btn claro" data-acao="adm-add-admin">${icone('mais')}Tornar administrador</button>
+    <p class="mini">O administrador vê e muda tudo nesta área. Dê só para quem você confia.</p>` : ''}
+    <h3>Bloqueados no chat</h3>
+    ${estado(bloq, 'Ninguém bloqueado.')}
+    ${Array.isArray(bloq) ? bloq.map((x) => `<div class="adm-it"><div><b>Aparelho ${esc(idCurto(x.uid))}</b><small>${x.em ? `Bloqueado ${esc(quando(x.em))}.` : ''}</small></div><button class="link" data-acao="adm-desbloquear" data-u="${esc(x.uid)}">Desbloquear</button></div>`).join('') : ''}`;
+}
+
+// Chat de hoje: todas as mensagens, por ônibus.
+function blocoChatAdm() {
+  const l = carregarAdm('admMsgs', () => Sinal.mensagensDoDia(hojeChave()));
+  if (l === 'carregando') return '<p class="mini">Carregando as mensagens de hoje…</p>';
+  if (!Array.isArray(l)) return '<p class="mini">Não consegui carregar. Confira a internet. <button class="link" data-acao="adm-msgs">Tentar de novo</button></p>';
+  if (!l.length) return '<p class="mini">Nenhuma mensagem hoje. As mensagens somem sozinhas quando o ônibus chega.</p><button class="link" data-acao="adm-msgs">Atualizar</button>';
+  const grupos = new Map();
+  for (const m of l) { if (!grupos.has(m.chave)) grupos.set(m.chave, []); grupos.get(m.chave).push(m); }
+  return `<p class="mini">${plural(l.length, 'mensagem', 'mensagens')} hoje. Apagar tira a mensagem do chat de todos; bloquear impede a pessoa de escrever.</p>
+    <button class="link" data-acao="adm-msgs">Atualizar</button>
+    ${[...grupos].map(([chave, ms]) => `<h3>${esc(rotuloChave(chave))} (${ms.length})</h3>${ms.map((m) => `<div class="adm-it"><div><b>${esc(m.nome || 'um colega')} às ${hhmmDe(m.quando)}</b><small>${esc(m.texto)}</small></div>
+      <button class="link perigo" data-acao="admmsg-apagar" data-id="${esc(m.id)}">Apagar</button>${m.uid !== S.meuUid ? `<button class="link perigo" data-acao="admmsg-bloquear" data-u="${esc(m.uid)}">Bloquear</button>` : ''}</div>`).join('')}`).join('')}`;
+}
+
+// Funções e textos do app (rotas/config): vale para todos ao salvar.
+function blocoAppAdm() {
+  const c = S.admConf || (S.admConf = { funcoes: { ...((S.conf && S.conf.funcoes) || {}) }, textos: { aviso: '', sobre: '', contato: '', ...((S.conf && S.conf.textos) || {}) } });
+  return `<h3>Funções</h3><p class="mini">Desligue o que não quiser que os colegas usem. Muda para todos ao salvar.</p>
+    ${FUNCOES.map(([k, t, sub]) => `<label class="troca"><input type="checkbox" data-conf-funcao="${k}" ${c.funcoes[k] !== false ? 'checked' : ''}><span><b>${t}</b><small>${sub}</small></span></label>`).join('')}
+    <h3>Textos</h3>
+    <label>Aviso de responsabilidade (no tutorial e no Sobre)<textarea id="conf-aviso" rows="5" maxlength="800" placeholder="Vazio: usa o texto padrão.">${esc(c.textos.aviso || '')}</textarea></label>
+    <label>Sobre o app<textarea id="conf-sobre" rows="3" maxlength="500" placeholder="Vazio: usa o texto padrão.">${esc(c.textos.sobre || '')}</textarea></label>
+    <label>WhatsApp do administrador<input id="conf-contato" inputmode="tel" maxlength="20" value="${esc(c.textos.contato || '')}" placeholder="Ex.: 81 99999-9999"></label>
+    <p class="mini">Com o número, aparece "Falar com o administrador" no Perfil de todos.</p>
+    <button class="btn turq largo" data-acao="conf-salvar">Salvar para todos</button>`;
+}
+async function salvarConfigAdm() {
+  const funcoes = {};
+  document.querySelectorAll('[data-conf-funcao]').forEach((i) => { if (!i.checked) funcoes[i.dataset.confFuncao] = false; });
+  const contato = ($('conf-contato').value || '').trim().slice(0, 20);
+  if (contato && !linkWhats(contato)) { toast('O WhatsApp precisa ter DDD e número, como 81 99999-9999.'); return; }
+  const c = { funcoes, textos: { aviso: ($('conf-aviso').value || '').trim().slice(0, 800), sobre: ($('conf-sobre').value || '').trim().slice(0, 500), contato } };
+  try {
+    await Sinal.gravarRotas('config', c);
+    S.admConf = null; receberConfig(c); renderAdmin(); toast('Salvo. Os colegas recebem ao abrir o app.');
+  } catch (e) { toast(e && e.code === 'permission-denied' ? 'Só o administrador pode mudar isso.' : 'Não consegui salvar. Confira a internet.'); }
+}
+async function acaoAdm(fn, ok, recarregar) {
+  try { await fn(); toast(ok); for (const k of recarregar) S[k] = null; S.admResumo = null; renderAdmin(); }
+  catch (e) { toast(e && e.code === 'permission-denied' ? 'Sem permissão. Confira se as regras novas do Firebase foram publicadas.' : 'Não consegui. Confira a internet.'); }
+}
+
 // ---------------------------------------------------------------- Versão web: instalar no iPhone
 const ehIphone = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const instalado = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -1774,7 +2306,7 @@ async function prepararPush() {
       const { PushNotifications } = await import('@capacitor/push-notifications');
       if (!S.pushOuvindo) {
         S.pushOuvindo = true;
-        await PushNotifications.createChannel({ id: 'novidades', name: 'Versões novas do app', description: 'Avisa quando sai uma atualização do Rotas Mr', importance: 4, visibility: 1 }).catch(() => {});
+        await PushNotifications.createChannel({ id: 'novidades', name: 'Versões novas do app', description: `Avisa quando sai uma atualização do ${NOME_APP}`, importance: 4, visibility: 1 }).catch(() => {});
         PushNotifications.addListener('registration', (t) => { S.pushOk = true; Sinal.salvarPush(t.value, 'android').catch((e) => anotar('push salvar: ' + (e.code || e.message))); });
         PushNotifications.addListener('registrationError', (e) => anotar('push: ' + JSON.stringify(e)));
         PushNotifications.addListener('pushNotificationReceived', (n) => tratarPush(n.data || {}, false));
@@ -1797,7 +2329,7 @@ async function registrarPushWeb() {
 async function ligarPushWeb() {
   try {
     const r = await Notification.requestPermission();
-    if (r !== 'granted') { toast('Sem permissão de notificação. Libere nos ajustes do iPhone para o Rotas Mr.'); return; }
+    if (r !== 'granted') { toast(`Sem permissão de notificação. Libere nos ajustes do iPhone para o ${NOME_APP}.`); return; }
     toast((await registrarPushWeb()) ? 'Pronto! Você recebe avisos mesmo com o app fechado.' : 'Este aparelho não aceita notificação na versão web.');
   } catch { toast('Não consegui ligar agora. Confira a internet.'); }
   if (ajustesAbertos()) abrirAjustes();
@@ -1811,7 +2343,7 @@ function blocoPushAjustes() {
   if (!Sinal.ATIVO) return '';
   if (NATIVO) return PUSH_ANDROID ? `<p class="mini">🔔 Avisos com o app fechado: ${S.pushOk ? 'ligados' : 'esperando permissão de notificação'}.</p>` : '';
   if (!VAPID_PUBLICA) return '';
-  if (ehIphone() && !pushWebPossivel()) return '<p class="mini">🔔 Para receber avisos com o app fechado, primeiro adicione o Rotas Mr à Tela de Início (iOS 16.4 ou mais novo).</p>';
+  if (ehIphone() && !pushWebPossivel()) return `<p class="mini">🔔 Para receber avisos com o app fechado, primeiro adicione o ${NOME_APP} à Tela de Início (iOS 16.4 ou mais novo).</p>`;
   if (!pushWebPossivel()) return '';
   return Notification.permission === 'granted'
     ? '<p class="mini">🔔 Avisos com o app fechado: ligados.</p>'
@@ -1830,13 +2362,13 @@ async function avisarVersaoNova(versao, tentativa = 0) {
   const ocupado = !$('portao').hidden || !$('tour').hidden || !$('alerta').hidden || !$('chat').hidden || !$('admin').hidden || !$('ajustes').hidden;
   if (ocupado) { if (tentativa < 20) setTimeout(() => avisarVersaoNova(versao, tentativa + 1), 30000); return; }
   const web = versao === 'web';
-  $('ajustes').innerHTML = `<div class="painel pergunta versao-nova" role="dialog" aria-modal="true" aria-label="Versão nova do Rotas Mr">
+  $('ajustes').innerHTML = `<div class="painel pergunta versao-nova" role="dialog" aria-modal="true" aria-label="Versão nova do ${NOME_APP}">
     <img src="img/marca.png" class="logo" alt="">
-    <h2>Versão nova do Rotas Mr</h2>
+    <h2>Versão nova do ${NOME_APP}</h2>
     <p class="mini" style="text-align:center">${web ? 'A versão nova já foi baixada. Toque em <b>Atualizar agora</b> para usar.'
       : `A versão <b>${esc(versao)}</b> está disponível. Você tem a <b>${esc(S.versaoApp || '?')}</b>.`}</p>
     ${web ? '' : '<p class="mini" style="text-align:center">Depois de baixar, abra o arquivo e toque em <b>Atualizar</b>. Seus favoritos, lembretes e o código de acesso continuam.</p>'}
-    <button class="btn vermelho" data-acao="versao-agora" data-v="${esc(versao)}">${web ? '🔄 Atualizar agora' : '⬇️ Baixar a versão nova'}</button>
+    <button class="btn turq" data-acao="versao-agora" data-v="${esc(versao)}">${web ? '🔄 Atualizar agora' : '⬇️ Baixar a versão nova'}</button>
     <button class="btn claro" data-acao="versao-depois" data-v="${esc(versao)}">Depois</button></div>`;
   $('ajustes').hidden = false;
 }
@@ -1938,8 +2470,7 @@ function blocoContagem() {
 function blocoAcessibilidade() {
   const su = S.cfg.surdo || { ativo: false, vibrar: true, telaCheia: true, contagem: true };
   const ck = (id, on, txt) => `<label class="troca"><input type="checkbox" id="${id}" ${on ? 'checked' : ''} ${su.ativo ? '' : 'disabled'}><span>${txt}</span></label>`;
-  return `<h3>Acessibilidade</h3>
-    <label class="troca forte"><input type="checkbox" id="su-ativo" ${su.ativo ? 'checked' : ''}><span><b>🧏 Aviso sem som: vibrar e piscar</b><br><small>Para quem não escuta o aviso${NATIVO ? '. Troca o som pela vibração forte e pela tela cheia.' : '. No iPhone funciona com o app aberto.'}</small></span></label>
+  return `<label class="troca forte"><input type="checkbox" id="su-ativo" ${su.ativo ? 'checked' : ''}><span><b>🧏 Aviso sem som: vibrar e piscar</b><br><small>Para quem não escuta o aviso${NATIVO ? '. Troca o som pela vibração forte e pela tela cheia.' : '. No iPhone funciona com o app aberto.'}</small></span></label>
     ${ck('su-vibrar', su.vibrar !== false, '<b>Vibração forte</b> (longa, diferente das outras)')}
     ${ck('su-tela', su.telaCheia !== false, `<b>Tela cheia piscando</b>${NATIVO ? ', mesmo com o celular bloqueado' : ''}`)}
     ${ck('su-contagem', su.contagem !== false, '<b>Contagem regressiva</b> grande quando o ônibus estiver chegando')}
@@ -1962,12 +2493,12 @@ async function mudarSurdo(campo, valor) {
 
 // ---------------------------------------------------------------- O que há de novo (mostra 1x depois de atualizar)
 const NOVIDADES = {
-  id: '2026-12-visual-novo',
+  id: '2026-12-vai-e-volta',
   itens: [
-    ['🎨', 'Visual novo', 'Cores novas (marinho e turquesa) e ícone próprio do Rotas Mr.'],
-    ['🙋', 'Estou aguardando no ponto', 'No mapa, mande onde você espera. Se o ponto do app estiver fora do lugar, o administrador corrige.'],
-    ['🗺️', 'Caminho real no mapa', 'A linha do ônibus agora é o caminho de verdade, gravado por quem toca em "Estou no ônibus". Até lá, o botão abre a rota no Google Maps.'],
-    ['🔔', 'Aviso de versão nova', 'Quando sair atualização, o app avisa (e, com notificação ligada, mesmo fechado).'],
+    ['🚌', `Agora o app se chama ${NOME_APP}`, 'Nome novo, com o mesmo ícone e as mesmas funções.'],
+    ['⏱️', 'Seu ônibus primeiro', 'O Início abre mostrando quanto falta para o seu ônibus passar e em qual ponto.'],
+    ['📣', 'Comunicados', 'Avisos do administrador sobre atraso, feriado ou mudança de rota aparecem no Início e na aba Avisos.'],
+    ['👤', 'Aba Perfil', 'Seus ônibus, a casa, a parada, o turno e os ajustes ficam num lugar só.'],
   ],
 };
 async function verNovidades() {
@@ -1985,14 +2516,14 @@ async function verNovidades() {
 const PASSOS = [
   { aviso: true },
   { acess: true },
-  { aba: 'inicio', sel: '.segmento', t: 'Ida ou volta?', x: 'Toque em <b>Ir para a MBRF</b> ou <b>Voltar da MBRF</b>. Salvando seu turno, o app já abre no sentido certo.' },
-  { aba: 'inicio', sel: '#campo-lugar', t: 'De onde você sai', x: 'O app usa onde você está agora. Você também pode marcar <b>Minha parada</b> e <b>Minha casa</b> (em Favoritos).' },
-  { aba: 'inicio', sel: '.bus', t: 'Este é o seu ônibus', x: 'Mostra o ponto, a hora em que ele passa e quanto você anda. <b>Toque no ônibus</b> para ver a rota no mapa.' },
+  { aba: 'inicio', sel: '.segmento', t: 'Ida ou volta?', x: () => `Toque em <b>Ir para ${esc(DEST())}</b> ou <b>Voltar para casa</b>. Com o seu turno salvo, o app já abre no sentido certo.` },
+  { aba: 'inicio', sel: '#painel-proximo', t: 'Este é o seu ônibus', x: 'Mostra quanto falta, em qual ponto pegar e a hora. Toque em <b>Avisar</b> para o celular tocar antes de ele passar.' },
+  { aba: 'inicio', sel: '#filtro', t: 'De onde e a que horas', x: 'O app usa onde você está e o seu turno. Toque numa linha para mudar o lugar, a hora ou o dia.' },
   { aba: 'mapa', sel: '.ped', t: 'Marque onde você pega', x: 'Toque no ponto em que você pega <b>este</b> ônibus. Não está na lista? Toque em <b>Marcar no mapa</b> e arraste até o lugar.' },
-  { aba: 'mapa', sel: '.troca.vou', t: 'Vou pegar · Estou no ônibus · Chegou!', x: 'Marque <b>Vou pegar</b> para ver onde o ônibus está e entrar no <b>💬 chat</b> dele. No horário, toque em <b>Estou no ônibus</b> para ajudar os colegas e em <b>Chegou!</b> quando ele parar no seu ponto.' },
-  { aba: 'mapa', sel: '[data-acao=er-onibus]', t: 'Rota ou ponto errado?', x: 'Toque aqui e conte o que está errado: ponto fora do lugar, horário diferente, para onde o ônibus vai de verdade. Também fica em <b>Ajustes → Reportar um erro</b>.' },
-  { aba: 'inicio', sel: '[data-acao=avisar]', t: 'Aviso antes de o ônibus passar', x: 'Toque em <b>Avisar</b> para o celular tocar antes da hora. O som você escolhe em <b>Ajustes</b>.' },
-  { aba: 'favoritos', sel: '#favoritos', t: 'Favoritos e turno', x: 'Salve seu <b>turno</b> e suas <b>2 folgas</b>: o app abre no ônibus certo e não avisa nas folgas. Pronto, é isso!' },
+  { aba: 'mapa', sel: '.troca.vou', t: 'Vou pegar, chat e ao vivo', x: 'Marque <b>Vou pegar</b> para ver onde o ônibus está e entrar no chat dele. No horário, toque em <b>Estou no ônibus</b> para ajudar os colegas e em <b>Chegou!</b> quando ele parar no seu ponto.' },
+  { aba: 'mapa', sel: '[data-acao=er-onibus]', t: 'Rota ou ponto errado?', x: 'Toque aqui e conte o que está errado. Também dá para mandar pelo <b>Perfil → Reportar um problema</b>.' },
+  { aba: 'lembretes', sel: '#lembretes .sec', t: 'Avisos', x: 'Aqui ficam os comunicados do administrador (atraso, feriado, mudança de rota) e os lembretes que você marcou.' },
+  { aba: 'perfil', sel: '#perfil .grupo', t: 'Seu perfil', x: 'Salve seu <b>turno</b> e suas <b>2 folgas</b>, a sua casa e a sua parada. Os ajustes de aviso e som também ficam aqui. Pronto, é isso!' },
 ];
 function abrirTutorial() { fecharAjustes(); S.tour = { i: 0, aceite: false }; mostrarPasso(); }
 async function fimTutorial() {
@@ -2002,9 +2533,7 @@ async function fimTutorial() {
   await pref.set('novidadesVistas', NOVIDADES.id); // quem acabou de ver o tutorial não precisa das novidades
   irPara('inicio');
 }
-function textoResponsabilidade() {
-  return 'As rotas, os pontos e os horários deste aplicativo são os <b>informados pela MR Transportes</b>. A hora em cada ponto é uma <b>estimativa</b>.<br><br>O aplicativo e quem o criou <b>não se responsabilizam</b> por erros nas rotas, atrasos, mudanças de horário ou ônibus perdido. Na dúvida, confirme com a MR.';
-}
+
 function mostrarPasso() {
   const t = S.tour; if (!t) return;
   const el = $('tour'); el.hidden = false;
@@ -2012,7 +2541,7 @@ function mostrarPasso() {
   if (p.aviso) {
     el.innerHTML = `<div class="tour-fundo centro"><div class="tour-aviso" role="dialog" aria-label="Aviso importante">
       <img src="img/marca.png" alt="" class="logo">
-      <h2>Bem-vindo ao Rotas Mr</h2><p>Em 1 minuto eu te mostro como usar.</p>
+      <h2>Bem-vindo ao ${NOME_APP}</h2><p>Em 1 minuto eu te mostro como usar.</p>
       <div class="aviso-texto"><b>⚠️ Aviso importante</b><br>${textoResponsabilidade()}</div>
       <label class="troca"><input type="checkbox" id="tour-ok" ${t.aceite ? 'checked' : ''}><span>Li e entendi o aviso</span></label>
       <button class="btn vermelho" data-acao="tour-prox" ${t.aceite ? '' : 'disabled'}>Ver como usar</button>
@@ -2023,13 +2552,13 @@ function mostrarPasso() {
   if (p.acess) {
     const total = PASSOS.length - 1;
     el.innerHTML = `<div class="tour-fundo centro"><div class="tour-aviso" role="dialog" aria-label="Acessibilidade">
-      <div class="passo-t">PASSO ${t.i} DE ${total}</div>
+      <div class="passo-t">Passo ${t.i} de ${total}</div>
       <div style="font-size:52px">🧏</div>
       <h2>Você é surdo ou não escuta bem o celular?</h2>
-      <p>O Rotas Mr pode avisar <b>sem som</b>: <b>vibração forte</b>, <b>tela cheia piscando</b>${NATIVO ? ' (mesmo com o celular bloqueado)' : ''} e uma <b>contagem regressiva</b> grande quando o ônibus estiver chegando.</p>
+      <p>O ${NOME_APP} pode avisar <b>sem som</b>: <b>vibração forte</b>, <b>tela cheia piscando</b>${NATIVO ? ' (mesmo com o celular bloqueado)' : ''} e uma <b>contagem regressiva</b> grande quando o ônibus estiver chegando.</p>
       <button class="btn vermelho" data-acao="tour-surdo">Sim, ligar o aviso sem som</button>
       <button class="btn claro" data-acao="tour-prox">Não, obrigado</button>
-      <p class="mini">Dá para mudar depois em Ajustes → Acessibilidade.</p>
+      <p class="mini">Dá para mudar depois em Perfil → Acessibilidade.</p>
     </div></div>`;
     return;
   }
@@ -2085,8 +2614,8 @@ function desenharPasso(alvo, p, t) {
   const pos = !r ? 'top:24%' : emCima ? `bottom:${Math.max(12, innerHeight - r.top + 20)}px` : `top:${Math.min(innerHeight - 260, r.bottom + 20)}px`;
   el.innerHTML = `<div class="tour-fundo">${furo}
     <div class="tour-caixa" style="${pos}" role="dialog" aria-label="${esc(p.t)}">
-      <div class="passo">PASSO ${n} DE ${total}</div>
-      <h3>${p.t}</h3><p>${p.x}</p>
+      <div class="passo">Passo ${n} de ${total}</div>
+      <h3>${p.t}</h3><p>${typeof p.x === 'function' ? p.x() : p.x}</p>
       <div class="rodape"><button class="link" data-acao="tour-fim">Pular</button>
         <span class="pontos">${Array.from({ length: total }, (_, k) => `<i class="${k < n ? 'on' : ''}"></i>`).join('')}</span>
         <button class="btn vermelho" data-acao="tour-prox">${n === total ? 'Começar' : 'Próximo'}</button></div>
@@ -2107,15 +2636,16 @@ function mostrarPortao(msg = '') {
   const el = $('portao');
   el.hidden = false;
   el.innerHTML = `<div class="gate" role="dialog" aria-label="Código de acesso">
-    <img src="img/marca.png" class="logo" alt="Rotas Mr">
-    <h2>Bem-vindo ao Rotas Mr</h2>
-    <p>Digite o código de acesso que você recebeu.</p>
+    <img src="img/marca.png" class="logo" alt="">
+    <h2>${NOME_APP}</h2>
+    <p>Os horários e os pontos do seu ônibus de trabalho, com aviso antes de ele passar.</p>
+    <label class="gate-rot" for="cod-entrada">Código de acesso</label>
     <input id="cod-entrada" class="codigo" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX" inputmode="text">
-    <button class="btn ouro" data-acao="portao-entrar">Entrar</button>
+    <button class="btn turq" data-acao="portao-entrar">Entrar</button>
     <div id="portao-msg" class="gate-msg" role="alert">${esc(msg)}</div>
-    <small>Cada código funciona uma vez só. Não tem código? Peça a quem te mandou o app.<br>Precisa de internet só nesta primeira vez.</small>
-    <div class="gate-id">ID deste aparelho:<br><button class="link claro" data-acao="portao-copiar" id="portao-id">carregando…</button><br>
-      <button class="link claro" data-acao="portao-admin">Já sou administrador, verificar</button></div>
+    <small>Cada código funciona uma vez só. Não tem código? Peça a quem te mandou o app. Só nesta primeira vez precisa de internet.</small>
+    <div class="gate-id">ID deste aparelho<br><button class="link claro" data-acao="portao-copiar" id="portao-id">carregando…</button><br>
+      <button class="link claro" data-acao="portao-admin">Já sou administrador</button></div>
   </div>`;
   Sinal.iniciar().then((uid) => { S.meuUid = uid; $('portao-id').textContent = uid || '—'; })
     .catch(() => { $('portao-id').textContent = 'sem internet'; });
@@ -2127,8 +2657,8 @@ async function liberar(admin) {
   await pref.set('acesso', true);
   prepararPush();
   esconderPortao();
-  toast(admin ? 'Modo administrador: os códigos ficam em Ajustes.' : 'Pronto! Bem-vindo ao Rotas Mr.');
-  reouvir(); reouvirVivo(); reouvirChat();
+  toast(admin ? 'Modo administrador: a Administração fica no Perfil.' : `Pronto! Bem-vindo ao ${NOME_APP}.`);
+  reouvir(); reouvirVivo(); reouvirChat(); ouvirExtras();
   if (!(await pref.get('tutorialVisto', false))) abrirTutorial();
 }
 async function entrarComCodigo() {
@@ -2150,12 +2680,12 @@ async function verificarAdmin() {
     msgPortao('Este aparelho ainda não é administrador. Confira o ID na coleção "admins" do Firebase.');
   } catch { msgPortao('Sem internet ou o servidor não respondeu. Tente de novo.'); }
 }
-function copiarId() {
-  const t = S.meuUid || '';
+function copiarId() { copiarTexto(S.meuUid || '', 'ID copiado.', $('portao-id')); }
+function copiarTexto(t, ok, el = null) {
   if (!t) return;
   (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject())
-    .then(() => toast('ID copiado.'))
-    .catch(() => { const r = document.createRange(); r.selectNodeContents($('portao-id')); const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r); toast('Segure o ID selecionado e toque em Copiar.'); });
+    .then(() => toast(ok))
+    .catch(() => { if (el) { const r = document.createRange(); r.selectNodeContents(el); const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r); } toast('Segure o texto e toque em Copiar.'); });
 }
 // Com acesso salvo: confere no servidor (sem travar se estiver sem internet).
 async function conferirAcesso() {
@@ -2163,40 +2693,40 @@ async function conferirAcesso() {
     const sit = await Sinal.situacaoAcesso();
     if (sit === 'sem') { S.acesso = false; S.admin = false; await pref.set('acesso', false); mostrarPortao('O acesso deste aparelho foi retirado. Peça um código novo.'); return; }
     S.admin = await Sinal.souAdmin();
-    if (ajustesAbertos()) abrirAjustes();
+    if (S.aba === 'perfil') renderPerfil();
   } catch { /* sem internet: continua liberado */ }
 }
 function gerarAleatorio() {
   const a = new Uint32Array(8); crypto.getRandomValues(a);
   return [...a].map((x) => L.LETRAS_CODIGO[x % L.LETRAS_CODIGO.length]).join('');
 }
-const textoCodigo = (c) => `🚌 Rotas Mr: seu código de acesso é ${L.mostrarCodigo(c)} (vale uma vez só).\n${LINKS_TEXTO}`;
+const textoCodigo = (c) => `🚌 ${NOME_APP}: seu código de acesso é ${L.mostrarCodigo(c)} (vale uma vez só).\n${LINKS_TEXTO}`;
 function blocoCodigos() {
   if (S.codigos === null) {
     S.codigos = 'carregando';
-    Sinal.listarCodigos().then((l) => { S.codigos = l; if (ajustesAbertos()) abrirAjustes(); })
-      .catch(() => { S.codigos = 'erro'; if (ajustesAbertos()) abrirAjustes(); });
+    Sinal.listarCodigos().then((l) => { S.codigos = l; atualizarAdm(); })
+      .catch(() => { S.codigos = 'erro'; atualizarAdm(); });
   }
   const quando = (d) => (d ? `${nomeDia(d)} ${hhmmDe(d)}` : '');
   const lista = Array.isArray(S.codigos) ? S.codigos.map((c) => `<div class="cod"><code>${L.mostrarCodigo(c.codigo)}</code>${c.usado
     ? `<span class="st2 usado">usado ${esc(quando(c.usadoEm))}</span>${c.usadoPor ? `<button class="link" data-acao="cod-tirar" data-u="${esc(c.usadoPor)}" data-c="${c.codigo}">tirar acesso</button>` : ''}`
     : `<span class="st2 livre">livre</span><button class="link" data-acao="cod-apagar" data-c="${c.codigo}">apagar</button>`}</div>`).join('') : '';
-  return `<h3>Códigos de acesso <small class="mini">(só aparece para você)</small></h3>
-    <button class="btn vermelho" data-acao="cod-gerar">＋ Gerar código novo</button>
+  return `<h3>Códigos de acesso</h3>
+    <button class="btn turq largo" data-acao="cod-gerar">${icone('mais')}Gerar código novo</button>
     ${S.codigoNovo ? `<div class="novo2">Código novo, ainda não usado:<code>${L.mostrarCodigo(S.codigoNovo)}</code><button class="btn claro" data-acao="cod-zap">${icone('zap')}Mandar no WhatsApp</button></div>` : ''}
     ${S.codigos === 'carregando' ? '<p class="mini">Carregando os códigos…</p>' : S.codigos === 'erro' ? '<p class="mini">Não consegui carregar os códigos. <button class="link" data-acao="cod-atualizar">Tentar de novo</button></p>' : lista || '<p class="mini">Nenhum código ainda.</p>'}
     <p class="mini">Cada código libera um aparelho, uma vez só. "Tirar acesso" trava o app daquela pessoa na próxima vez que ele abrir com internet.</p>`;
 }
 async function gerarCodigo() {
-  try { S.codigoNovo = await Sinal.criarCodigo(gerarAleatorio); S.codigos = null; abrirAjustes(); toast(`Código ${L.mostrarCodigo(S.codigoNovo)} criado.`); }
+  try { S.codigoNovo = await Sinal.criarCodigo(gerarAleatorio); S.codigos = null; renderAdmin(); toast(`Código ${L.mostrarCodigo(S.codigoNovo)} criado.`); }
   catch (e) { toast(e && e.code === 'permission-denied' ? 'Só o administrador pode gerar códigos.' : 'Não consegui gerar o código. Confira a internet.'); }
 }
 async function apagarCod(c) {
-  try { await Sinal.apagarCodigo(c); if (S.codigoNovo === c) S.codigoNovo = null; S.codigos = null; abrirAjustes(); toast('Código apagado.'); }
+  try { await Sinal.apagarCodigo(c); if (S.codigoNovo === c) S.codigoNovo = null; S.codigos = null; renderAdmin(); toast('Código apagado.'); }
   catch { toast('Não consegui apagar o código.'); }
 }
 async function tirarAcessoDe(uid, c) {
-  try { await Sinal.tirarAcesso(uid); S.codigos = null; abrirAjustes(); toast(`Acesso do código ${L.mostrarCodigo(c)} retirado.`); }
+  try { await Sinal.tirarAcesso(uid); S.codigos = null; S.admAcessos = null; renderAdmin(); toast(`Acesso do código ${L.mostrarCodigo(c)} retirado.`); }
   catch { toast('Não consegui retirar o acesso.'); }
 }
 
@@ -2245,11 +2775,11 @@ async function enviarPendentes() {
 function blocoErros() {
   if (S.erros === null) {
     S.erros = 'carregando';
-    Sinal.listarErros().then((l) => { S.erros = l; if (ajustesAbertos()) abrirAjustes(); })
-      .catch(() => { S.erros = 'erro'; if (ajustesAbertos()) abrirAjustes(); });
+    Sinal.listarErros().then((l) => { S.erros = l; atualizarAdm(); })
+      .catch(() => { S.erros = 'erro'; atualizarAdm(); });
   }
   if (!Array.isArray(S.erros)) {
-    return `<h3>Erros reportados</h3><p class="mini">${S.erros === 'erro' ? 'Não consegui carregar. <button class="link" data-acao="erros-atualizar">Tentar de novo</button>' : 'Carregando…'}</p>`;
+    return `<p class="mini">${S.erros === 'erro' ? 'Não consegui carregar. <button class="link" data-acao="erros-atualizar">Tentar de novo</button>' : 'Carregando…'}</p>`;
   }
   const novos = S.erros.filter((e) => e.status === 'novo').length;
   const quando = (d) => (d ? `${nomeDia(d)} ${hhmmDe(d)}` : '');
@@ -2263,80 +2793,90 @@ function blocoErros() {
       <div>${e.status === 'novo' ? `<button class="link" data-acao="erro-ok" data-id="${e.id}">marcar como resolvido</button> · ` : '<span class="st2 livre">resolvido</span> '}<button class="link" data-acao="erro-apagar" data-id="${e.id}">apagar</button></div>
     </div>`;
   }).join('');
-  return `<h3>Erros reportados${novos ? ` <span class="st2 usado">${novos} novo${novos > 1 ? 's' : ''}</span>` : ''}</h3>
+  return `<p class="mini">${novos ? `${plural(novos, 'problema novo', 'problemas novos')}. ` : ''}Mandados pelo app, com a versão e o modelo do celular. A localização não vem.</p>
     ${lista || '<p class="mini">Nenhum erro reportado.</p>'}
     <button class="link" data-acao="erros-atualizar">Atualizar lista</button>`;
 }
 async function mudarErro(id, status) {
   try {
     if (status) await Sinal.marcarErro(id, status); else await Sinal.apagarErro(id);
-    S.erros = null; abrirAjustes();
+    S.erros = null; S.admResumo = null; renderAdmin();
   } catch { toast('Não consegui atualizar. Confira a internet.'); }
 }
 
-// ---------------------------------------------------------------- Ajustes
-function abrirAjustes() {
-  const rolagem = (() => { const pn = $('ajustes').querySelector('.painel'); return pn && !$('ajustes').hidden ? pn.scrollTop : 0; })();
-  const t = S.turno || { entrada: '07:00', saida: '16:48', folgas: [6, 0] };
-  if (!S.folgasEdit) S.folgasEdit = [...(L.folgasDoTurno(t) || [])];
-  const som = S.cfg.som || { tipo: 'padrao' };
-  const opSom = (tipo, titulo, sub) => `<button class="som ${som.tipo === tipo ? 'on' : ''}" data-acao="som-${tipo}"><span class="r"></span><span class="tx">${titulo}<small>${sub}</small></span></button>`;
+// ---------------------------------------------------------------- Ajustes (cada grupo abre numa folha, a partir do Perfil)
+const TITULOS_AJ = { turno: 'Meu turno', avisos: 'Avisos e som', busca: 'Distância e horários', acess: 'Acessibilidade', nome: 'Seu nome', sobre: `Sobre o ${NOME_APP}` };
+const AVISO_PADRAO = 'As rotas, os pontos e os horários deste aplicativo são os <b>informados pela empresa de transporte</b>. A hora em cada ponto é uma <b>estimativa</b>.<br><br>O aplicativo e quem o criou <b>não se responsabilizam</b> por erros nas rotas, atrasos, mudanças de horário ou ônibus perdido. Na dúvida, confirme com a empresa de ônibus.';
+const textoDoAdm = (k) => (S.conf && S.conf.textos && String(S.conf.textos[k] || '').trim()) || '';
+function textoResponsabilidade() { const t = textoDoAdm('aviso'); return t ? esc(t).replace(/\n/g, '<br>') : AVISO_PADRAO; }
+function textoSobre() {
+  const t = textoDoAdm('sobre');
+  return t ? esc(t).replace(/\n/g, '<br>') : `O ${NOME_APP} mostra os horários e os pontos do ônibus de trabalho até ${esc(DEST())}, com aviso antes de ele passar. A hora em cada ponto é estimada pela distância entre os pontos.`;
+}
+function abrirAjustes(secao) {
+  if (secao) S.ajSec = secao;
+  const sec = S.ajSec || 'avisos';
+  const pn0 = $('ajustes').querySelector('[data-ajustes]');
+  const rolagem = pn0 && !$('ajustes').hidden && pn0.dataset.ajustes === sec ? pn0.scrollTop : 0;
   const op = (v, atual, txt) => `<option value="${v}" ${String(v) === String(atual) ? 'selected' : ''}>${txt}</option>`;
-  $('ajustes').innerHTML = `<div class="painel" role="dialog" aria-label="Ajustes">
-    <div class="cab"><h2>Ajustes</h2><button class="ic-btn" data-acao="fechar" aria-label="Fechar">✕</button></div>
-    <h3>Minha casa</h3>
-    <p class="mini">${S.casa ? `Salva perto de <b>${esc(perto(S.casa))}</b>.` : 'Ainda não salva.'} Salve quando estiver em casa: o app usa esse lugar na volta.</p>
-    <div class="botoes"><button class="btn claro" data-acao="casa-mapa">${icone('casa')}Marcar casa no mapa</button><button class="btn claro" data-acao="salvar-casa">${icone('alvo')}Casa = onde estou</button></div>
-    <h3>Meu turno</h3>
-    <div class="grade"><label>Entrada<input id="aj-entrada" type="time" value="${esc(t.entrada)}"></label><label>Saída<input id="aj-saida" type="time" value="${esc(t.saida)}"></label></div>
-    <label>Meus 2 dias de folga (toque para marcar)</label>
-    <div class="dsem">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<button data-folga="${d}" class="${S.folgasEdit.includes(d) ? 'folga' : ''}" aria-pressed="${S.folgasEdit.includes(d)}">${L.CURTO_DIAS[d]}</button>`).join('')}</div>
-    <p class="mini" id="folgas-txt">${textoFolgasEdit()}</p>
-    <div class="grade"><button class="btn vermelho" data-acao="salvar-turno">Salvar turno</button>${S.turno ? '<button class="btn claro" data-acao="apagar-turno">Apagar turno</button>' : ''}</div>
-    ${S.admin ? `<h3>Rotas</h3><button class="btn claro" data-acao="adm-abrir">🛠 Editar rotas, pontos e trajetos</button>${S.patch && S.patch.versao ? `<p class="mini">Edições publicadas: versão ${S.patch.versao}.</p>` : ''}` + blocoCodigos() + blocoErros() : ''}
-    ${blocoAcessibilidade()}
-    <h3>Minha parada</h3>
-    <p class="mini">${S.minha ? `Marcada: <b>${esc(nomeMinha())}</b>.` : 'Ainda não marcada.'} Marque o lugar onde você costuma pegar o ônibus, mesmo fora dos pontos da lista.</p>
-    <button class="btn claro" data-acao="escolher-parada">${icone('pin')}${S.minha ? 'Mudar minha parada' : 'Marcar minha parada no mapa'}</button>
-    ${NATIVO ? `<h3>Som do aviso</h3>
-    ${opSom('padrao', 'Som de notificação do celular', 'O som normal de notificações')}
-    ${opSom('alarme', 'Toque de alarme do celular', som.tipo === 'alarme' ? `Escolhido: ${esc(som.titulo)} · toque para trocar` : 'Escolher um dos toques de alarme')}
-    ${opSom('arquivo', 'Som personalizado', som.tipo === 'arquivo' ? `Escolhido: ${esc(som.titulo)} · toque para trocar` : 'Escolher um áudio do celular (até 5 MB)')}
-    <button class="btn claro" data-acao="som-ouvir">▶ Ouvir o som escolhido</button>
-    <p class="mini">Os toques de alarme tocam no volume do alarme, mesmo com o celular no silencioso (depende do celular).</p>` : ''}
-    ${Sinal.ATIVO ? `<h3>Sinal de chegada</h3>
-    <label>Seu nome nos sinais (deixe vazio para aparecer como "um colega")<input id="aj-nome" maxlength="40" value="${esc(S.nome)}" placeholder="Ex.: Andrey"></label>` : ''}
-    <h3>Avisos e busca</h3>
-    <label>Avisar antes de o ônibus passar<select id="aj-aviso">${[5, 10, 15, 20, 30, 45].map((v) => op(v, S.cfg.aviso, v + ' min')).join('')}</select></label>
-    <label>Andar no máximo até o ponto<select id="aj-km">${[0.5, 1, 1.5, 2, 3, 5].map((v) => op(v, S.cfg.maxKm, String(v).replace('.', ',') + ' km')).join('')}</select></label>
-    <label>Na ida, chegar no máximo antes<select id="aj-janela">${[30, 60, 90, 120, 180].map((v) => op(v, S.cfg.janela, L.duracao(v))).join('')}</select></label>
-    <button class="btn vermelho" data-acao="salvar-cfg">Salvar</button>
-    <h3>Horários</h3>
-    <p class="mini">Versão ${esc(S.dados.versao)} · atualizada em ${esc(S.dados.atualizado)}. O app procura horários novos sozinho quando tem internet.</p>
-    <button class="btn claro" data-acao="atualizar">Procurar atualização agora</button>
-    ${Sinal.ATIVO ? `<h3>Achou um erro?</h3>
-    <button class="btn claro" data-acao="er-abrir">⚠️ Reportar um erro</button>
-    ${S.errosPendentes.length ? `<p class="mini">${S.errosPendentes.length} relato(s) esperando internet para enviar.</p>` : ''}` : ''}
-    <h3>Compartilhar o app</h3>
-    <button class="btn claro" data-acao="zap-app">${icone('zap')}Mandar o Rotas Mr no WhatsApp</button>
-    <h3>Sobre</h3>
-    <p class="mini">O Rotas Mr ${esc(S.versaoApp)} é um aplicativo feito para consultar as rotas dos ônibus da MR Transportes até a MBRF. Horários da planilha da MR; a hora em cada ponto é estimada. ${esc(S.dados.feriados_fonte || '')}</p>
-    <div class="aviso-texto"><b>⚠️ Aviso</b><br>${textoResponsabilidade()}</div>
-    <button class="btn claro" data-acao="tutorial">Ver o tutorial de novo</button>
-    <h3>Atualização</h3>
-    ${NATIVO ? `<p class="mini">Você está na versão ${esc(S.versaoApp || '?')}.</p>
-    <button class="btn claro" data-acao="procurar-atualizacao">🔄 Procurar atualização</button>
-    ${blocoAtualizacao(false)}` : '<p class="mini">Na versão de iPhone o app se atualiza sozinho quando você abre com internet.</p>'}
-    ${blocoPushAjustes()}
-    <div class="autor">Criado por <b>Andrey Erick</b></div>
-    <p class="mini">Mapa: OpenFreeMap · © OpenMapTiles · dados © colaboradores do OpenStreetMap.</p>
-  </div>`;
+  let corpo = '';
+  if (sec === 'turno') {
+    const t = S.turno || { entrada: '07:00', saida: '16:48', folgas: [6, 0] };
+    if (!S.folgasEdit) S.folgasEdit = [...(L.folgasDoTurno(t) || [])];
+    corpo = `<p class="mini">Com o turno salvo, o app já abre no ônibus certo e não avisa nas suas folgas.</p>
+      <div class="grade"><label>Entrada<input id="aj-entrada" type="time" value="${esc(t.entrada)}"></label><label>Saída<input id="aj-saida" type="time" value="${esc(t.saida)}"></label></div>
+      <label>Meus 2 dias de folga (toque para marcar)</label>
+      <div class="dsem">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<button data-folga="${d}" class="${S.folgasEdit.includes(d) ? 'folga' : ''}" aria-pressed="${S.folgasEdit.includes(d)}">${L.CURTO_DIAS[d]}</button>`).join('')}</div>
+      <p class="mini" id="folgas-txt">${textoFolgasEdit()}</p>
+      <div class="botoes"><button class="btn vermelho" data-acao="salvar-turno">Salvar turno</button>${S.turno ? '<button class="btn claro" data-acao="apagar-turno">Apagar turno</button>' : ''}</div>`;
+  } else if (sec === 'avisos') {
+    const som = S.cfg.som || { tipo: 'padrao' };
+    const opSom = (tipo, titulo, sub) => `<button class="som ${som.tipo === tipo ? 'on' : ''}" data-acao="som-${tipo}" aria-pressed="${som.tipo === tipo}"><span class="r"></span><span class="tx">${titulo}<small>${sub}</small></span></button>`;
+    corpo = `<label>Avisar antes de o ônibus passar<select id="aj-aviso">${[5, 10, 15, 20, 30, 45].map((v) => op(v, S.cfg.aviso, v + ' min')).join('')}</select></label>
+      <button class="btn vermelho" data-acao="salvar-cfg">Salvar</button>
+      ${NATIVO ? `<h3>Som do aviso</h3>
+      ${opSom('padrao', 'Som de notificação do celular', 'O som normal de notificações')}
+      ${opSom('alarme', 'Toque de alarme do celular', som.tipo === 'alarme' ? `Escolhido: ${esc(som.titulo)}. Toque para trocar` : 'Escolher um dos toques de alarme')}
+      ${opSom('arquivo', 'Som personalizado', som.tipo === 'arquivo' ? `Escolhido: ${esc(som.titulo)}. Toque para trocar` : 'Escolher um áudio do celular (até 5 MB)')}
+      <button class="btn claro" data-acao="som-ouvir">▶ Ouvir o som escolhido</button>
+      <p class="mini">Os toques de alarme tocam no volume do alarme, mesmo com o celular no silencioso (depende do celular).</p>` : '<p class="mini">Na versão de iPhone o aviso usa o som de notificação do celular.</p>'}
+      <button class="btn claro" data-acao="testar">${icone('sino')}Testar o aviso agora</button>
+      ${blocoPushAjustes()}`;
+  } else if (sec === 'busca') {
+    corpo = `<label>Andar no máximo até o ponto<select id="aj-km">${[0.5, 1, 1.5, 2, 3, 5].map((v) => op(v, S.cfg.maxKm, String(v).replace('.', ',') + ' km')).join('')}</select></label>
+      <label>Na ida, chegar no máximo antes do horário<select id="aj-janela">${[30, 60, 90, 120, 180].map((v) => op(v, S.cfg.janela, L.duracao(v))).join('')}</select></label>
+      <p class="mini">Na volta, o app mostra os ônibus que saem até esse tempo depois do horário pedido.</p>
+      <button class="btn vermelho" data-acao="salvar-cfg">Salvar</button>`;
+  } else if (sec === 'acess') {
+    corpo = blocoAcessibilidade();
+  } else if (sec === 'nome') {
+    corpo = `<label>Seu nome nos sinais e no chat<input id="aj-nome" maxlength="40" value="${esc(S.nome)}" placeholder="Ex.: Andrey" autocomplete="given-name"></label>
+      <p class="mini">Deixe vazio para aparecer como "um colega".</p>
+      <button class="btn vermelho" data-acao="salvar-nome">Salvar</button>`;
+  } else if (sec === 'sobre') {
+    corpo = `<p>${textoSobre()}</p>${S.dados.feriados_fonte ? `<p class="mini">${esc(S.dados.feriados_fonte)}</p>` : ''}
+      <div class="aviso-texto"><b>⚠️ Aviso</b><br>${textoResponsabilidade()}</div>
+      <h3>Horários</h3>
+      <p class="mini">Versão ${esc(S.dados.versao)}, atualizada em ${esc(S.dados.atualizado)}. O app procura horários novos sozinho quando tem internet.</p>
+      <button class="btn claro" data-acao="atualizar">Procurar horários novos</button>
+      <h3>Versão do app</h3>
+      ${NATIVO ? `<p class="mini">Você está na versão ${esc(S.versaoApp || '?')}.</p>
+      <button class="btn claro" data-acao="procurar-atualizacao">🔄 Procurar atualização</button>
+      ${blocoAtualizacao(false)}` : '<p class="mini">Na versão de iPhone o app se atualiza sozinho quando você abre com internet.</p>'}
+      ${Sinal.ATIVO ? `<h3>ID deste aparelho</h3><p class="mini">O administrador usa este número para dar acesso de administrador. Toque para copiar.</p>
+      <button class="id-aparelho" data-acao="copiar-id">${esc(S.meuUid || 'Abra com internet para ver')}</button>` : ''}
+      <p class="autor">Criado por <b>Andrey Erick</b></p>
+      <p class="mini">Mapa: OpenFreeMap · © OpenMapTiles · dados © colaboradores do OpenStreetMap. Letra Barlow (SIL Open Font License).</p>`;
+  }
+  const titulo = TITULOS_AJ[sec] || 'Ajustes';
+  $('ajustes').innerHTML = `<div class="painel" role="dialog" data-ajustes="${sec}" aria-label="${esc(titulo)}">
+    <div class="cab"><h2>${esc(titulo)}</h2><button class="ic-btn" data-acao="fechar" aria-label="Fechar">${icone('x')}</button></div>${corpo}</div>`;
   $('ajustes').hidden = false;
   if (rolagem) $('ajustes').querySelector('.painel').scrollTop = rolagem;
 }
-// O painel aberto é o de Ajustes (e não o formulário de erro)?
-const ajustesAbertos = () => !$('ajustes').hidden && !!$('ajustes').querySelector('[aria-label="Ajustes"]');
-const fecharAjustes = () => { $('ajustes').hidden = true; S.folgasEdit = null; };
+// O painel aberto é um dos ajustes (e não o formulário de erro ou uma pergunta)?
+const ajustesAbertos = () => !$('ajustes').hidden && !!$('ajustes').querySelector('[data-ajustes]');
+const fecharAjustes = () => { $('ajustes').hidden = true; S.folgasEdit = null; S.origemAberta = false; if (S.aba === 'perfil') renderPerfil(); };
 function textoFolgasEdit() {
   const f = S.folgasEdit || [];
   if (f.length === 2) return `Folga: <b>${L.folgasTexto({ folgas: f }).replace('folga ', '')}</b>. Nesses dias o aviso diário não toca.`;
@@ -2376,27 +2916,28 @@ function mensagem(o, paradaNome) {
   const p = L.paradasComHora(o, S.dados).find((x) => x.nome === paradaNome) || null;
   const dias = L.diasTexto(o);
   if (o.sentido === 'Ida') {
-    return `🚌 Pega o ônibus das ${o.saida} da MR no ponto ${paradaNome || ''}${p && p.min != null ? ` (passa ~${L.hhmm(p.min)})` : ''}. Chega na MBRF ${o.chegada}. Roda ${dias}.\n\nRotas Mr — ${LINKS_TEXTO}`;
+    return `🚌 Pega o ônibus das ${o.saida} no ponto ${paradaNome || ''}${p && p.min != null ? ` (passa ~${L.hhmm(p.min)})` : ''}. Chega em ${DEST()} às ${o.chegada}. Roda ${dias}.\n\n${NOME_APP}: ${LINKS_TEXTO}`;
   }
-  return `🚌 Volta das ${o.saida} da MR saindo da MBRF. ${paradaNome ? `Desce no ${paradaNome}${p && p.min != null ? ` (~${L.hhmm(p.min)})` : ''}` : 'Porta a porta'}. Roda ${dias}.\n\nRotas Mr — ${LINKS_TEXTO}`;
+  return `🚌 Volta das ${o.saida} saindo de ${DEST()}. ${paradaNome ? `Desce no ${paradaNome}${p && p.min != null ? ` (~${L.hhmm(p.min)})` : ''}` : 'Porta a porta'}. Roda ${dias}.\n\n${NOME_APP}: ${LINKS_TEXTO}`;
 }
 const zap = (txt) => abrirLink('https://wa.me/?text=' + encodeURIComponent(txt));
 
 // ---------------------------------------------------------------- abas e eventos
 function irPara(aba) {
+  if (aba === 'favoritos') aba = 'perfil';
   S.aba = aba;
   document.querySelectorAll('.aba').forEach((s) => s.classList.toggle('ativa', s.id === 'aba-' + aba));
-  document.querySelectorAll('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.aba === aba));
+  document.querySelectorAll('.nav button').forEach((b) => { const on = b.dataset.aba === aba; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   if (aba === 'mapa') { renderMapa(); reouvir(); reouvirVivo(); reouvirChat(); garantirMapa().then(() => { if (S.mapa) { S.mapa.resize(); desenharRota(); desenharVivo(); } }); }
   if (aba === 'lembretes') renderLembretes();
-  if (aba === 'favoritos') renderFavoritos();
+  if (aba === 'perfil') renderPerfil();
   window.scrollTo(0, 0);
 }
 function renderTudo() {
   renderForm(); renderLugar(); renderResultado();
   if (S.aba === 'mapa') renderMapa();
   if (S.aba === 'lembretes') renderLembretes();
-  if (S.aba === 'favoritos') renderFavoritos();
+  if (S.aba === 'perfil') renderPerfil();
 }
 function aplicarTurno() {
   const p = L.padraoDoTurno(S.turno, new Date(), S.dados);
@@ -2420,7 +2961,7 @@ async function alternarFav(chave, parada, ligarAviso = null) {
 }
 
 async function aoClicar(ev) {
-  const b = ev.target.closest('[data-acao],[data-sentido],[data-dia],[data-origem],[data-aba],[data-folga],.bus');
+  const b = ev.target.closest('[data-acao],[data-sentido],[data-dia],[data-origem],[data-aba],[data-folga],.bus,.op');
   if (!b) return;
   if (b.dataset.folga !== undefined) {
     const d = Number(b.dataset.folga);
@@ -2441,17 +2982,33 @@ async function aoClicar(ev) {
   if (b.dataset.dia !== undefined) { S.data = L.maisDias(L.soDia(new Date()), Number(b.dataset.dia)); S.sel = null; renderTudo(); return; }
   if (b.dataset.origem) {
     S.origem = b.dataset.origem; S.sel = null;
+    if (S.origemAberta) fecharAjustes();
     if (S.origem === 'gps' && S.gpsEstado !== 'ok') pegarGPS(); else renderTudo();
     if (S.aba === 'mapa') renderMapa();
     return;
   }
   const a = b.dataset.acao;
   const it = b.dataset.i !== undefined && S.resultado ? S.resultado.itens[Number(b.dataset.i)] : null;
-  if (!a && b.classList.contains('bus')) { const k = S.resultado.itens[Number(b.dataset.i)]; selecionar(k); irPara('mapa'); return; }
+  if (!a && (b.classList.contains('bus') || b.classList.contains('op'))) { const k = S.resultado && S.resultado.itens[Number(b.dataset.i)]; if (k) { selecionar(k); fixar(); irPara('mapa'); } return; }
   ev.stopPropagation();
   switch (a) {
     case 'gps': pegarGPS(true); break;
-    case 'ajustes': abrirAjustes(); break;
+    case 'ajustes': irPara('perfil'); break;
+    case 'origem': abrirOrigem(); break;
+    case 'perfil-turno': abrirAjustes('turno'); break;
+    case 'perfil-avisos': abrirAjustes('avisos'); break;
+    case 'perfil-busca': abrirAjustes('busca'); break;
+    case 'perfil-acess': abrirAjustes('acess'); break;
+    case 'perfil-nome': abrirAjustes('nome'); break;
+    case 'perfil-sobre': abrirAjustes('sobre'); break;
+    case 'salvar-nome': S.nome = (($('aj-nome') && $('aj-nome').value) || '').trim().slice(0, 40); await pref.set('nome', S.nome); fecharAjustes(); renderForm(); toast(S.nome ? `Seus sinais vão aparecer como ${S.nome}.` : 'Seus sinais vão aparecer como "um colega".'); break;
+    case 'copiar-id': copiarTexto(S.meuUid || '', 'ID copiado.'); break;
+    case 'falar-adm': { const u = linkWhats(textoDoAdm('contato')); if (u) abrirLink(u); else toast('O número do administrador não está certo.'); break; }
+    case 'ver-amanha': S.data = L.maisDias(L.soDia(new Date()), 1); S.sel = null; renderTudo(); toast('Mostrando o de amanhã.'); break;
+    case 'fav-sel': { const s = itemSelecionado(); if (s) { await alternarFav(chaveOnibus(s.o), s.parada ? s.parada.nome : null); if (S.aba === 'mapa') renderMapa(); } break; }
+    case 'zap-sel': { const s = itemSelecionado(); if (s) zap(mensagem(s.o, s.parada ? s.parada.nome : null)); break; }
+    case 'com-fechar': S.comFechados = [...new Set([...S.comFechados, b.dataset.id])].slice(-80); await pref.set('comFechados', S.comFechados); renderResultado(); break;
+    case 'painel': abrirPainel('geral'); break;
     case 'fechar': fecharAjustes(); break;
     case 'usar-turno': aplicarTurno(); renderTudo(); toast('Ônibus do seu turno.'); break;
     case 'fav': if (it) alternarFav(chaveOnibus(it.o), it.parada ? it.parada.nome : null); break;
@@ -2470,6 +3027,7 @@ async function aoClicar(ev) {
     case 'mp-salvar':
       if (S.escolhaModo === 'casa') await salvarCasaNoMapa();
       else if (S.escolhaModo === 'ponto') salvarPontoAdmin();
+      else if (S.escolhaModo === 'destino') salvarDestinoAdmin();
       else if (S.escolhendoChave) await salvarParadaOnibus(); else await salvarMinhaParada();
       break;
     case 'casa-mapa': abrirEscolha(null, 'casa', S.casa); break;
@@ -2484,7 +3042,7 @@ async function aoClicar(ev) {
     case 'cod-zap': if (S.codigoNovo) zap(textoCodigo(S.codigoNovo)); break;
     case 'cod-apagar': await apagarCod(b.dataset.c); break;
     case 'cod-tirar': await tirarAcessoDe(b.dataset.u, b.dataset.c); break;
-    case 'cod-atualizar': S.codigos = null; abrirAjustes(); break;
+    case 'cod-atualizar': S.codigos = null; renderAdmin(); break;
     case 'er-abrir': abrirReporte(null); break;
     case 'embarquei': await embarquei(b.dataset.o === 'fixo' ? 'fixo' : 'sel'); break;
     case 'comp-sim': fecharAjustes(); await iniciarCompartilhar(false); break;
@@ -2508,12 +3066,46 @@ async function aoClicar(ev) {
     case 'su-permitir': AvisoForte.abrirPermissaoTelaCheia().catch(() => {}); break;
     case 'su-acess': AvisoForte.abrirAcessibilidade().catch(() => {}); break;
     case 'novidades-ok': await pref.set('novidadesVistas', NOVIDADES.id); fecharAjustes(); break;
-    case 'novidades-acess': await pref.set('novidadesVistas', NOVIDADES.id); abrirAjustes(); setTimeout(() => { const e = $('su-ativo'); if (e) e.scrollIntoView({ block: 'center' }); }, 100); break;
+    case 'novidades-acess': await pref.set('novidadesVistas', NOVIDADES.id); abrirAjustes('acess'); setTimeout(() => { const e = $('su-ativo'); if (e) e.scrollIntoView({ block: 'center' }); }, 100); break;
     case 'tour-surdo': await mudarSurdo('ativo', true); fecharAjustes(); proximoPasso(); break;
     case 'instalar-fechar': S.instalarFechado = true; await pref.set('instalarFechado', true); renderResultado(); break;
     case 'adm-abrir': S.rasc = null; S.trajs = null; S.esperas = null; abrirAdmin('onibus'); break;
+    case 'adm-voltar':
+      if (S.admEdit) S.admEdit = null; else if (S.admCom) S.admCom = null; else if (S.admFer && S.admFer.editando) S.admFer = null; else { S.admSec = 'geral'; S.admResumo = null; }
+      renderAdmin(); break;
+    case 'adm-sec': { const [sec, aba] = b.dataset.s.split(':'); S.admSec = sec; if (aba) S.admAba = aba; S.admEdit = null; S.admCom = null; S.admBusca = '';
+      if (sec === 'rotas' && !S.rasc) { S.trajs = null; S.esperas = null; }
+      if (sec === 'pessoas') { S.admAcessos = null; S.admAdmins = null; S.admBloq = null; S.codigos = null; }
+      if (sec === 'chat') S.admMsgs = null;
+      if (sec === 'erros') S.erros = null;
+      if (sec === 'app') S.admConf = null;
+      renderAdmin(); $('adm-corpo').scrollTop = 0; break; }
+    case 'adm-resumo': S.admResumo = null; renderAdmin(); break;
+    case 'com-novo': S.admCom = { id: idNovo(), tipo: 'info', alvo: 'todos', titulo: '', texto: '', ate: prazoCom('amanha').toISOString() }; renderAdmin(); break;
+    case 'com-tipo': lerFormCom(); S.admCom.tipo = b.dataset.t; renderAdmin(); break;
+    case 'com-prazo': lerFormCom(); S.admCom.ate = prazoCom(b.dataset.d).toISOString(); renderAdmin(); break;
+    case 'com-salvar': await salvarComunicado(); break;
+    case 'com-cancelar': S.admCom = null; renderAdmin(); break;
+    case 'com-editar': { const c = (S.comunicados || []).find((x) => x.id === b.dataset.id); if (c) { S.admCom = { ...c, editando: true }; renderAdmin(); $('adm-corpo').scrollTop = 0; } break; }
+    case 'com-apagar': await apagarComunicado(b.dataset.id); break;
+    case 'com-limpar': { const at = new Set(ativosCom().map((c) => c.id)); if (await gravarComunicados((S.comunicados || []).filter((c) => at.has(c.id)), 'Vencidos apagados.')) renderAdmin(); break; }
+    case 'fer-tipo': lerFormFer().tipo = b.dataset.t; renderAdmin(); break;
+    case 'fer-salvar': salvarFeriadoAdm(); break;
+    case 'fer-cancelar': S.admFer = null; renderAdmin(); break;
+    case 'fer-editar': { const x = (dadosRasc().feriados || []).find((y) => y.data === b.dataset.d); if (x) { S.admFer = { ...x, editando: x.data }; renderAdmin(); $('adm-corpo').scrollTop = 0; } break; }
+    case 'fer-tirar': { const r = rascunho(); r.feriados = r.feriados || {}; r.feriados[b.dataset.d] = null; renderAdmin(); toast('Tirado no rascunho. Toque em Publicar para valer para todos.'); break; }
+    case 'dest-nome': { const nm = ($('dest-nome').value || '').trim().replace(/\s+/g, ' ').slice(0, 30); if (nm.length < 2) { toast('Escreva o nome do destino.'); break; } const r = rascunho(); r.brf = { ...(r.brf || {}), nome: nm }; renderAdmin(); toast('Nome guardado no rascunho. Toque em Publicar para valer para todos.'); break; }
+    case 'dest-mapa': abrirEscolha(null, 'destino', dadosRasc().brf); break;
+    case 'acesso-tirar': await acaoAdm(() => Sinal.tirarAcesso(b.dataset.u), 'Acesso retirado. O app da pessoa trava na próxima vez que abrir com internet.', ['admAcessos', 'codigos']); break;
+    case 'adm-add-admin': { const u = ($('adm-novo-uid').value || '').trim(); if (u.length < 10 || /\s/.test(u)) { toast('Cole o ID completo do aparelho (a pessoa vê em Perfil → Sobre).'); break; } await acaoAdm(() => Sinal.criarAdmin(u), 'Pronto: esse aparelho agora é administrador.', ['admAdmins']); break; }
+    case 'adm-tirar-admin': await acaoAdm(() => Sinal.tirarAdmin(b.dataset.u), 'Esse aparelho não é mais administrador.', ['admAdmins']); break;
+    case 'adm-desbloquear': await acaoAdm(() => Sinal.desbloquear(b.dataset.u), 'Desbloqueado no chat.', ['admBloq']); break;
+    case 'adm-msgs': S.admMsgs = null; renderAdmin(); break;
+    case 'admmsg-apagar': await acaoAdm(() => Sinal.apagarMensagem(b.dataset.id), 'Mensagem apagada.', ['admMsgs']); break;
+    case 'admmsg-bloquear': await acaoAdm(() => Sinal.bloquearNoChat(b.dataset.u), 'Bloqueado: essa pessoa não escreve mais no chat.', ['admMsgs', 'admBloq']); break;
+    case 'conf-salvar': await salvarConfigAdm(); break;
     case 'adm-fechar': if (mudancas()) toast('O rascunho fica guardado até você publicar ou descartar.'); fecharAdmin(); break;
-    case 'adm-aba': S.admAba = b.dataset.a; S.admBusca = ''; S.admEdit = null; renderAdmin(); break;
+    case 'adm-aba': S.admAba = b.dataset.a; S.admBusca = ''; S.admEdit = null; S.admFer = null; renderAdmin(); $('adm-corpo').scrollTop = 0; break;
     case 'adm-onibus': { const o = dadosRasc().onibus.find((x) => x.id === b.dataset.id); if (o) { const { editado, ponto0, ...c } = o; S.admEdit = JSON.parse(JSON.stringify(c)); renderAdmin(); $('adm-corpo').scrollTop = 0; } break; }
     case 'adm-novo': S.admEdit = { novo: true, id: 'N' + Date.now().toString(36), sentido: 'Ida', saida: '', chegada: '', dias: 'Seg a Sex', regiao: 'Vitória de Santo Antão', paradas: [], porta: false, nota: '' }; renderAdmin(); break;
     case 'ae-subir': case 'ae-descer': { lerFormOnibus(); const i = Number(b.dataset.i), j = b.dataset.acao === 'ae-subir' ? i - 1 : i + 1; const pp = S.admEdit.paradas; [pp[i], pp[j]] = [pp[j], pp[i]]; renderAdmin(); break; }
@@ -2526,7 +3118,7 @@ async function aoClicar(ev) {
     case 'adm-ponto': { const nm = b.dataset.nome; const p0 = dadosRasc().pontos[nm]; S.admPonto = { nome: nm }; abrirEscolha(null, 'ponto', p0); break; }
     case 'adm-ponto-novo': S.admPonto = { nome: null }; abrirEscolha(null, 'ponto', S.gps); break;
     case 'adm-ponto-apagar': apagarPontoAdmin(); break;
-    case 'adm-publicar': await publicarRotas(); break;
+    case 'adm-publicar': await publicarRotas(); S.admResumo = null; break;
     case 'adm-descartar': S.rasc = null; renderAdmin(); toast('Rascunho descartado.'); break;
     case 'adm-desfazer':
       try { await Sinal.desfazerPatch(); S.patch = null; await pref.set('patch', null); await buscarPatch(); S.rasc = null; aplicarDados(); renderAdmin(); toast('Voltei para a versão anterior das rotas.'); }
@@ -2557,10 +3149,10 @@ async function aoClicar(ev) {
     case 'baixar-app': abrirLink(LINK_APP); toast('Baixando… depois abra o arquivo e toque em Atualizar.'); break;
     case 'er-onibus': { const s3 = itemSelecionado(); abrirReporte(s3 ? { chave: chaveOnibus(s3.o), texto: `${s3.o.sentido} das ${s3.o.saida}`, ponto: s3.parada ? s3.parada.nome : '' } : null); break; }
     case 'er-enviar': await enviarReporte(); break;
-    case 'er-voltar': abrirAjustes(); break;
+    case 'er-voltar': fecharAjustes(); break;
     case 'erro-ok': await mudarErro(b.dataset.id, 'resolvido'); break;
     case 'erro-apagar': await mudarErro(b.dataset.id, null); break;
-    case 'erros-atualizar': S.erros = null; abrirAjustes(); break;
+    case 'erros-atualizar': S.erros = null; renderAdmin(); break;
     case 'mp-cancelar': sairEscolha(); break;
     case 'mp-apagar': await apagarMinhaParada(); break;
     case 'vou': break;
@@ -2581,7 +3173,7 @@ async function aoClicar(ev) {
     case 'parar-fav': await alternarFav(b.dataset.chave, b.dataset.parada || null, false); break;
     case 'testar': {
       if (!(await permissaoAvisos())) break;
-      await agendar([{ nid: 99999, chave: '', parada: '', quando: new Date(Date.now() + 5000).toISOString(), title: '🚌 Rotas Mr', body: 'Teste: os avisos estão funcionando.' }]);
+      await agendar([{ nid: 99999, chave: '', parada: '', quando: new Date(Date.now() + 5000).toISOString(), title: `🚌 ${NOME_APP}`, body: 'Teste: os avisos estão funcionando.' }]);
       toast('Aviso de teste em 5 segundos.'); break;
     }
     case 'exato': try { const r = await LocalNotifications.changeExactNotificationSetting(); S.exato = r.exact_alarm; renderLembretes(); } catch { /* ok */ } break;
@@ -2599,11 +3191,12 @@ async function aoClicar(ev) {
     }
     case 'apagar-turno': S.turno = null; await pref.set('turno', null); fecharAjustes(); renderTudo(); break;
     case 'salvar-cfg': {
-      S.cfg = { ...S.cfg, aviso: Number($('aj-aviso').value), maxKm: Number($('aj-km').value), janela: Number($('aj-janela').value) };
+      const v = (id, atual) => ($(id) ? Number($(id).value) : atual);
+      S.cfg = { ...S.cfg, aviso: v('aj-aviso', S.cfg.aviso), maxKm: v('aj-km', S.cfg.maxKm), janela: v('aj-janela', S.cfg.janela) };
       await pref.set('cfg', S.cfg); await reagendarFavoritos(); fecharAjustes(); renderTudo(); toast('Ajustes salvos.'); break;
     }
     case 'atualizar': await atualizarDados(true); if (ajustesAbertos()) abrirAjustes(); break;
-    case 'zap-app': zap(`🚌 Rotas Mr: horários e pontos dos ônibus da MR até a MBRF, com aviso antes de o ônibus passar.\n${LINKS_TEXTO}`); break;
+    case 'zap-app': zap(`🚌 ${NOME_APP}: horários e pontos do ônibus de trabalho até ${DEST()}, com aviso antes de o ônibus passar.\n${LINKS_TEXTO}`); break;
     default: break;
   }
 }
@@ -2613,7 +3206,10 @@ function ligarEventos() {
   document.addEventListener('input', (ev) => {
     if (ev.target.id === 'adm-busca') { S.admBusca = ev.target.value; const pos = ev.target.selectionStart; renderAdmin(); const i = $('adm-busca'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } }
   });
-  document.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target.id === 'chat-texto') { ev.preventDefault(); enviarChat(); } });
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter' && ev.target.id === 'chat-texto') { ev.preventDefault(); enviarChat(); }
+    if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.classList && ev.target.classList.contains('op')) { ev.preventDefault(); ev.target.click(); }
+  });
   document.addEventListener('input', (ev) => { if (ev.target.id === 'mp-nome') S.mpNome = ev.target.value; });
   document.addEventListener('change', async (ev) => {
     const t = ev.target;
@@ -2629,12 +3225,13 @@ function ligarEventos() {
     if (t.id === 'aj-nome') { S.nome = t.value.trim().slice(0, 40); await pref.set('nome', S.nome); toast(S.nome ? `Seus sinais vão aparecer como ${S.nome}.` : 'Seus sinais vão aparecer como "um colega".'); }
   });
   $('ajustes').addEventListener('click', (ev) => { if (ev.target.id === 'ajustes') fecharAjustes(); });
+  window.addEventListener('focusout', (ev) => { if (ev.target && ['hora', 'data'].includes(ev.target.id)) setTimeout(renderFiltro, 0); });
   if (NATIVO) {
     App.addListener('backButton', () => {
       if (!$('alerta').hidden) fecharAlerta(false);
       else if (!$('portao').hidden) App.exitApp();
       else if (!$('chat').hidden) fecharChat();
-      else if (!$('admin').hidden) { if (S.admEdit) { S.admEdit = null; renderAdmin(); } else fecharAdmin(); }
+      else if (!$('admin').hidden) { if (S.admEdit) { S.admEdit = null; renderAdmin(); } else if (S.admCom) { S.admCom = null; renderAdmin(); } else if (S.admSec && S.admSec !== 'geral') { S.admSec = 'geral'; S.admResumo = null; renderAdmin(); } else fecharAdmin(); }
       else if (S.admTraj) voltarDoTrajeto();
       else if (S.admSug) voltarDaSugestao();
       else if (!$('tour').hidden) { if (S.tour && !PASSOS[S.tour.i].aviso) fimTutorial(); }
@@ -2659,7 +3256,7 @@ function ligarEventos() {
   setInterval(() => {
     if (S.aba === 'mapa' && !S.escolhendo) { renderMapa(); desenharVivo(); }
     if (S.aba === 'lembretes') renderLembretes();
-    if (S.aba === 'inicio' && (S.fixo || surdo())) renderResultado();
+    if (S.aba === 'inicio') renderResultado(); // contagem do letreiro
     reouvir(); reouvirVivo(); reouvirChat();
   }, 30000);
 }
@@ -2675,7 +3272,7 @@ function aoVoltar() {
   conferirVersao(1500);
   if (!S.gps || Date.now() - S.gps.quando > 5 * 60000) pegarGPS();
   renderTudo(); atualizarDados(); reouvir(); reouvirVivo(); reouvirChat();
-  if (S.acesso) { buscarPatch(); enviarPendentes(); }
+  if (S.acesso) { buscarPatch(); enviarPendentes(); ouvirExtras(); }
 }
 async function iniciar() {
   ligarEventos();
@@ -2695,6 +3292,10 @@ async function iniciar() {
   S.compSalvo = await pref.get('comp', null);
   S.lidas = await pref.get('lidas', {});
   S.instalarFechado = await pref.get('instalarFechado', false);
+  S.conf = await pref.get('conf', null);
+  S.comunicados = await pref.get('comunicados', []);
+  S.comVistos = await pref.get('comVistos', []);
+  S.comFechados = await pref.get('comFechados', []);
   prepararAtualizacaoWeb();
   if (Sinal.ATIVO && !S.acesso) mostrarPortao();
   await carregarDados();
@@ -2717,9 +3318,10 @@ async function iniciar() {
   verAvisoAberto();
   conferirVersao(3000);
   if (Sinal.ATIVO) {
-    Sinal.iniciar().then(() => {
+    Sinal.iniciar().then((uid) => {
+      S.meuUid = uid;
       if (!S.acesso) return;
-      conferirAcesso(); reouvir(); reouvirVivo(); reouvirChat(); enviarPendentes();
+      conferirAcesso(); reouvir(); reouvirVivo(); reouvirChat(); enviarPendentes(); ouvirExtras();
       Sinal.limparChatsVencidos().catch(() => {});
       prepararPush();
       buscarPatch(); enviarTrajetosPendentes();
@@ -2728,4 +3330,6 @@ async function iniciar() {
   }
 }
 
+// Só no build de teste das fotos das telas (DEMO=1): expõe o estado. No app de verdade este trecho nem existe.
+if (typeof __DEMO__ !== 'undefined' && __DEMO__) window.__app = { S, renderTudo, renderAdmin, abrirPainel, irPara, abrirAjustes, renderResultado };
 iniciar();

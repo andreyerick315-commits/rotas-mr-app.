@@ -232,3 +232,59 @@ test('estou aguardando: ponto mais perto até 100 m e posição sugerida pela me
   assert.deepEqual(p, { lat: 2, lng: 20 });
   assert.equal(L.posicaoSugerida([]), null);
 });
+
+test('patch do administrador: calendário (acrescenta, troca e tira dias) e destino', () => {
+  const patch = {
+    feriados: {
+      '2027-04-02': { nome: 'Dia da fábrica', tipo: 'facultativo' },
+      '2027-01-01': null,
+      '2027-11-20': { nome: 'Consciência Negra', tipo: 'facultativo' },
+      'lixo': { nome: 'x' },
+    },
+    brf: { nome: 'Fábrica', lat: -8.1, lng: -35.26 },
+  };
+  const nd = L.aplicarPatch(dados, patch);
+  assert.equal(L.feriadoDe(nd, d('2027-04-02')).tipo, 'facultativo');
+  assert.equal(L.feriadoDe(nd, d('2027-01-01')), null);
+  assert.equal(L.feriadoDe(nd, d('2027-11-20')).tipo, 'facultativo');
+  assert.ok(nd.feriados.every((f, i, a) => !i || a[i - 1].data <= f.data), 'continua em ordem de data');
+  assert.equal(nd.feriados.length, dados.feriados.length); // +1 novo, -1 tirado, 1 trocado
+  assert.equal(nd.brf.nome, 'Fábrica');
+  assert.equal(L.paradasComHora(nd.onibus[0], nd).at(-1).nome, 'Fábrica');
+  // os dados originais não mudam
+  assert.equal(dados.brf.nome, 'MBRF');
+  assert.ok(L.feriadoDe(dados, d('2027-01-01')));
+  // destino com nome vazio fica com o nome da planilha
+  assert.equal(L.aplicarPatch(dados, { brf: { nome: '  ' } }).brf.nome, 'MBRF');
+});
+
+test('feriado e ponto facultativo: aviso sem nome de empresa', () => {
+  const dom = dados.onibus.find((o) => o.dias === 'Domingo');
+  const sem = dados.onibus.find((o) => o.dias === 'Seg a Sex');
+  const natal = L.rodaNoDia(dom, d('2026-12-25'), dados);
+  assert.equal(natal.roda, true);
+  assert.doesNotMatch(natal.aviso, /\bMR\b/);
+  assert.equal(L.rodaNoDia(sem, d('2026-12-25'), dados).roda, false);
+  const carnaval = L.rodaNoDia(sem, d('2027-02-08'), dados);
+  assert.equal(carnaval.roda, true);
+  assert.doesNotMatch(carnaval.aviso, /\bMR\b/);
+});
+
+test('comunicados: vencidos saem, urgentes primeiro, e cada um vale para quem deve', () => {
+  const agora = new Date(2026, 11, 20, 8, 0);
+  const lista = [
+    { id: 'a', titulo: 'Velho', texto: 'x', tipo: 'urgente', ate: new Date(2026, 11, 19).toISOString(), criado: '2026-12-18T10:00:00Z' },
+    { id: 'b', titulo: 'Info', texto: 'x', tipo: 'info', criado: '2026-12-20T10:00:00Z' },
+    { id: 'c', titulo: 'Atraso', texto: 'x', tipo: 'urgente', alvo: 'Ida|05:45|Bela Vista|Seg a Sex', ate: new Date(2026, 11, 21).toISOString(), criado: '2026-12-19T10:00:00Z' },
+    { id: 'd', titulo: 'Volta', texto: 'x', tipo: 'atencao', alvo: 'Volta', criado: '2026-12-20T09:00:00Z' },
+    { id: '', titulo: 'sem id' },
+  ];
+  const at = L.comunicadosAtivos(lista, agora);
+  assert.deepEqual(at.map((c) => c.id), ['c', 'd', 'b']);
+  assert.equal(L.comunicadoServe(at[0], { chaves: [] }), false);
+  assert.equal(L.comunicadoServe(at[0], { chaves: ['Ida|05:45|Bela Vista|Seg a Sex'] }), true);
+  assert.equal(L.comunicadoServe(at[1], { sentido: 'Ida' }), false);
+  assert.equal(L.comunicadoServe(at[1], {}), true);
+  assert.equal(L.comunicadoServe(at[2], { sentido: 'Volta' }), true);
+  assert.deepEqual(L.comunicadosAtivos(null), []);
+});

@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Rotas Mr</string>
-    <string name="title_activity_main">Rotas Mr</string>
+    <string name="app_name">Vai e Volta</string>
+    <string name="title_activity_main">Vai e Volta</string>
     <string name="package_name">io.github.andreyerick315.rotasmr</string>
     <string name="custom_url_scheme">io.github.andreyerick315.rotasmr</string>
     <!-- "Estou no ônibus": aviso fixo enquanto compartilha a localização (@capacitor-community/background-geolocation) -->

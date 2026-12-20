@@ -1,4 +1,4 @@
-// Cálculos do Rotas Mr (sem tela): distâncias, horários estimados, busca e turno.
+// Cálculos do app (sem tela): distâncias, horários estimados, busca, turno e comunicados.
 
 export const VSA_CENTRO = { lat: -8.1183679, lng: -35.2951744 };
 export const FATOR_RUA = 1.3;        // a pé pelas ruas ≈ linha reta × 1,3
@@ -49,11 +49,11 @@ export function rodaNoDia(o, data, dados) {
   const wd = data.getDay();
   const f = feriadoDe(dados, data);
   if (f && f.tipo === 'feriado') {
-    if (o.dias === 'Domingo') return { roda: true, aviso: `Feriado (${f.nome}): confirme com a MR se roda o horário de domingo.` };
+    if (o.dias === 'Domingo') return { roda: true, aviso: `Feriado (${f.nome}): confirme com a empresa de ônibus se roda o horário de domingo.` };
     return { roda: false };
   }
   const ok = o.dias === 'Domingo' ? wd === 0 : o.dias === 'Seg a Sáb' ? wd >= 1 && wd <= 6 : wd >= 1 && wd <= 5;
-  return { roda: ok, aviso: ok && f ? `${f.nome}: ponto facultativo, a MR pode mudar os horários.` : null };
+  return { roda: ok, aviso: ok && f ? `${f.nome}: ponto facultativo, os horários podem mudar.` : null };
 }
 
 export function diasTexto(o) {
@@ -67,7 +67,7 @@ export function ponto(dados, nome) {
 
 // Paradas em ordem com a hora estimada (o tempo da viagem é repartido pela distância entre os pontos).
 export function paradasComHora(o, dados) {
-  const brf = { nome: 'MBRF', lat: dados.brf.lat, lng: dados.brf.lng, brf: true };
+  const brf = { nome: dados.brf.nome || 'MBRF', lat: dados.brf.lat, lng: dados.brf.lng, brf: true };
   const pts = o.paradas.map((n) => ponto(dados, n)).filter(Boolean);
   const seq = o.sentido === 'Ida' ? [...pts, brf] : [brf, ...pts];
   const s = paraMin(o.saida), c = paraMin(o.chegada);
@@ -380,7 +380,42 @@ export function aplicarPatch(dados, patch) {
   const porId = new Map(dados.onibus.map((o) => [o.id, o]));
   for (const [id, v] of Object.entries(patch.onibus || {})) { if (v) porId.set(id, { ...v, id, editado: true }); else porId.delete(id); }
   const onibus = [...porId.values()].filter((o) => o.porta || o.paradas.every((n) => pontos[n]));
-  return { ...dados, pontos, onibus, patchVersao: patch.versao || null };
+  // calendário: { 'AAAA-MM-DD': { nome, tipo } } acrescenta ou troca o dia; null tira o dia da lista
+  let feriados = dados.feriados || [];
+  if (patch.feriados && typeof patch.feriados === 'object') {
+    const m = new Map(feriados.map((f) => [f.data, f]));
+    for (const [data, v] of Object.entries(patch.feriados)) {
+      if (!/^\d{4}-\d\d-\d\d$/.test(data)) continue;
+      if (v) m.set(data, { data, nome: String(v.nome || 'Feriado').slice(0, 60), tipo: v.tipo === 'facultativo' ? 'facultativo' : 'feriado' });
+      else m.delete(data);
+    }
+    feriados = [...m.values()].sort((a, b) => (a.data < b.data ? -1 : a.data > b.data ? 1 : 0));
+  }
+  // destino (nome e lugar), editado pelo administrador
+  const b = patch.brf;
+  const brf = b && typeof b === 'object' ? {
+    ...dados.brf,
+    ...(typeof b.nome === 'string' && b.nome.trim() ? { nome: b.nome.trim().slice(0, 30) } : {}),
+    ...(Number.isFinite(b.lat) && Number.isFinite(b.lng) ? { lat: b.lat, lng: b.lng } : {}),
+  } : dados.brf;
+  return { ...dados, pontos, onibus, feriados, brf, patchVersao: patch.versao || null };
+}
+
+// ---------------------------------------------------------------- comunicados do administrador
+// Cada um: { id, titulo, texto, tipo: 'info' | 'atencao' | 'urgente', alvo: 'todos' | 'Ida' | 'Volta' | chave do ônibus, ate, criado }
+const PESO_TIPO = { urgente: 0, atencao: 1, info: 2 };
+export const TIPOS_COMUNICADO = ['info', 'atencao', 'urgente'];
+export function comunicadosAtivos(lista, agora = new Date()) {
+  const t = agora.getTime();
+  return (Array.isArray(lista) ? lista : [])
+    .filter((c) => c && c.id && (c.titulo || c.texto) && !(c.ate && new Date(c.ate).getTime() <= t))
+    .sort((a, b) => (PESO_TIPO[a.tipo] ?? 2) - (PESO_TIPO[b.tipo] ?? 2) || String(b.criado || '').localeCompare(String(a.criado || '')));
+}
+// Vale para quem? 'todos', um sentido ou um ônibus (pela chave).
+export function comunicadoServe(c, { sentido = null, chaves = [] } = {}) {
+  if (!c.alvo || c.alvo === 'todos') return true;
+  if (c.alvo === 'Ida' || c.alvo === 'Volta') return !sentido || c.alvo === sentido;
+  return chaves.includes(c.alvo);
 }
 
 // ---------------------------------------------------------------- trajeto real (de quem compartilhou)

@@ -19,7 +19,7 @@ Tudo abaixo cabe no plano gratuito do Firebase (Spark), sem cartão. Os nomes do
 
 ## 4. Pegar a configuração do app web
 1. **Configurações do projeto (engrenagem) → Geral → Seus apps → ícone `</>` (Web)**.
-2. Apelido: `Rotas Mr` → Registrar app (não precisa do Hosting).
+2. Apelido: `Vai e Volta` → Registrar app (não precisa do Hosting).
 3. Copie o bloco `const firebaseConfig = { ... }`.
 4. Mande esse bloco para quem cuida do código, ou cole em `src/firebase-config.js`
    no lugar de `null` (veja o exemplo no próprio arquivo) e faça o commit na `main`.
@@ -31,7 +31,8 @@ Quem protege os dados são as regras do passo 3.
 1. Instale o app. Na tela do código aparece **ID deste aparelho**: toque para copiar.
 2. Firestore Database → **Dados** → **+ Iniciar coleção** → ID da coleção `admins`.
 3. ID do documento: o ID do aparelho. Campo `nome` (string) com o seu nome. Salvar.
-4. No app, toque em **Já sou administrador, verificar**. Em Ajustes aparecem **Códigos de acesso** e **Erros reportados**.
+4. No app, toque em **Já sou administrador**. No **Perfil** aparece **Administração**: comunicados, rotas, feriados, pessoas e códigos, chat, problemas reportados e funções do app.
+5. Para ter mais de um administrador, use **Administração → Pessoas e acessos → Tornar administrador** com o ID do aparelho da pessoa (ela vê em **Perfil → Sobre**). Isso precisa das regras desta versão publicadas (passo 3).
 
 Se reinstalar o app ou apagar os dados dele, o ID muda: repita o passo 3 com o ID novo.
 
@@ -67,12 +68,15 @@ Sem o segredo, a versão é publicada normalmente, só sem a notificação.
 - `registros/{id}`: horários do botão "Chegou!" (ônibus, ponto, dia, minuto).
 - `erros/{id}`: erros reportados (texto, ônibus, versão, modelo do celular, erros técnicos). Só o administrador lê.
 - `aoVivo/{id}`: última posição de quem tocou em "Estou no ônibus" e aceitou compartilhar (some quando para).
-- `rotas/patch` e `rotas/anterior`: edições de rotas publicadas pelo administrador (e a versão anterior, para desfazer).
+- `rotas/patch` e `rotas/anterior`: edições de rotas, pontos, feriados e destino publicadas pelo administrador (e a versão anterior, para desfazer).
+- `rotas/avisos`: comunicados do administrador (título, texto, tipo, para quem e até quando).
+- `rotas/config`: funções ligadas ou desligadas e textos do app (aviso de responsabilidade, Sobre, WhatsApp do administrador).
+- `admins/{id}`: aparelhos administradores. Pelo app, um administrador cria e tira os outros, menos a si mesmo.
 - `trajetos/{id}`: caminho de quem compartilhou a localização até o fim da viagem (sem nome). Só o administrador lê.
 - `colaboradores/{id}`: só a lista de ônibus que aquele celular marcou "Vou pegar". Sem nome.
 - `sinais/{id}`: ônibus, dia, ponto, posição arredondada (~1 m), horário e o nome que a pessoa
   escreveu em Ajustes (vazio = "um colega"). Qualquer pessoa com o app consegue ler os sinais.
 
 ## Limite atual
-Os sinais chegam enquanto o Rotas Mr está aberto ou em segundo plano.
+Os sinais chegam enquanto o Vai e Volta está aberto ou em segundo plano.
 Com o app fechado, não chegam: isso exige notificação push (próxima etapa).

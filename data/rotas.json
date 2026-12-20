@@ -1,8 +1,8 @@
 {
  "versao": "2026-12-17.2",
  "atualizado": "17/12/2026",
- "fonte": "Planilha \"ROTA MR TRANSPORTE – Novas Escalas (revisadas)\"; localização dos pontos conferida pelo usuário e pelo Google Maps.",
- "feriados_fonte": "Feriados nacionais, Data Magna de PE (Lei 16.241/2017) e feriados municipais de Vitória de Santo Antão pela lista oficial do TJPE (atualizada em 14/01/2026). Facultativos: a MR pode ou não rodar.",
+ "fonte": "Planilha de escalas revisadas da empresa de transporte; localização dos pontos conferida pelo usuário e pelo Google Maps.",
+ "feriados_fonte": "Feriados nacionais, Data Magna de PE (Lei 16.241/2017) e feriados municipais de Vitória de Santo Antão pela lista oficial do TJPE (atualizada em 14/01/2026). Facultativos: a empresa de ônibus pode ou não rodar.",
  "brf": {
   "nome": "MBRF",
   "lat": -8.0941575,
@@ -444,7 +444,7 @@
     "Praça de Eventos Glória"
    ],
    "porta": false,
-   "nota": "A observação original diz \"seg a sáb, não atendendo aos sábados\" — confirme com a MR se roda no sábado."
+   "nota": "A observação original diz \"seg a sáb, não atendendo aos sábados\" — confirme com a empresa de ônibus se roda no sábado."
   },
   {
    "id": "I04",
@@ -503,7 +503,7 @@
     "Shopping (Vitória Park)"
    ],
    "porta": false,
-   "nota": "A observação original diz \"seg a sex\" mas só cita domingo como dia sem rota — confirme o sábado com a MR."
+   "nota": "A observação original diz \"seg a sex\" mas só cita domingo como dia sem rota — confirme o sábado com a empresa de ônibus."
   },
   {
    "id": "I07",
@@ -1486,7 +1486,7 @@
     "Apoti"
    ],
    "porta": false,
-   "nota": "A observação original diz \"seg a sex\" mas só cita domingo como dia sem rota — confirme o sábado com a MR."
+   "nota": "A observação original diz \"seg a sex\" mas só cita domingo como dia sem rota — confirme o sábado com a empresa de ônibus."
   },
   {
    "id": "V18",

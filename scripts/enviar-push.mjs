@@ -15,7 +15,7 @@ const db = getFirestore();
 const docs = (await db.collection('push').get()).docs.filter((d) => d.get('token'));
 console.log(`${docs.length} aparelho(s) com notificação ligada.`);
 
-const titulo = 'Rotas Mr: versão nova';
+const titulo = 'Vai e Volta: versão nova';
 const texto = versao ? `A versão ${versao} está disponível. Toque para atualizar.` : 'Tem atualização do app. Toque para atualizar.';
 let ok = 0, falhou = 0; const apagar = [];
 for (let i = 0; i < docs.length; i += 500) {

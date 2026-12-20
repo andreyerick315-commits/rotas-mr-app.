@@ -1,6 +1,6 @@
 {
   "appId": "io.github.andreyerick315.rotasmr",
-  "appName": "Rotas Mr",
+  "appName": "Vai e Volta",
   "webDir": "www",
   "android": {
     "allowMixedContent": false,
@@ -9,7 +9,7 @@
   "plugins": {
     "LocalNotifications": {
       "smallIcon": "ic_stat_onibus",
-      "iconColor": "#C8102E"
+      "iconColor": "#1FA2AE"
     }
   }
 }

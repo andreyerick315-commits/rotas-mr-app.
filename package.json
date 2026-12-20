@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Rotas Mr — horários e pontos dos ônibus da MR Transportes até a MBRF (app não oficial)",
+  "description": "Vai e Volta: horários, pontos e aviso do ônibus de trabalho (Android e versão web para iPhone)",
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "node --test test/logica.test.mjs"
